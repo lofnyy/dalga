@@ -13,17 +13,23 @@ Her motor ve dille çalışır (Unity, Godot, Unreal, Electron...).
 | `dalga` | Oyunla birlikte dağıtılır; indirir, paylaşır, kurar |
 | `entegrasyon/unity` | İsteğe bağlı Unity bileşeni |
 
-## Başlangıç
+## Projenize ekleyin
+
+Kod yazmanız gereken tek yer paylaşım bildirimidir (5. adım).
+
+**1. Programları alın.** Hazır paket varsa [Releases](https://github.com/lofnyy/dalga/releases) sayfasından indirin. Yoksa
+[Rust](https://rustup.rs) kurup `cargo build --release` çalıştırın; programlar `target/release` içinde oluşur.
+
+**2. Anahtar üretin** (bir kez):
 
 ```
-cargo build --release
 dalga-server keygen dalga.secret
 ```
 
 `dalga.secret` güncellemelerinizi imzalar. **Yedekleyin, sunucuya koymayın, depoya eklemeyin.** Kaybederseniz yeni sürüm
 yayınlayamazsınız; çalan kişi oyuncularınıza istediği programı kurabilir.
 
-Oyun derlemenizin klasörüne `dalga` programını ve şu `dalga.json` dosyasını koyun:
+**3. Derlenmiş oyununuzun klasörüne**, `Oyunum.exe` dosyasının yanına, `dalga.exe` programını ve şu `dalga.json` dosyasını koyun:
 
 ```json
 {
@@ -37,7 +43,26 @@ Oyun derlemenizin klasörüne `dalga` programını ve şu `dalga.json` dosyasın
 İsteğe bağlı: `upload_kib` (yükleme sınırı, KiB/sn; varsayılan 1024, 0 sınırsız) ve
 `relay` (`default`, `disabled` ya da kendi iroh relay adresleriniz).
 
-Kısayol oyunu değil `dalga play` komutunu açmalı. Oyun hemen başlar, güncelleme arkada iner, oyun kapanınca kurulur.
+**4. Kısayolu değiştirin.** `Oyunum.exe` yerine `dalga.exe play` komutunu açsın. Oyun hemen başlar, güncelleme arkada iner,
+oyun kapanınca kurulur.
+
+**5. Paylaşım bildirimini gösterin.** Paylaşım açık geldiği için kullanıcıya söylemeniz gerekir.
+
+- **Unity:** Package Manager → + → *Install package from git URL*:
+  `https://github.com/lofnyy/dalga.git?path=/entegrasyon/unity`.
+  Bir nesneye `DalgaGuncelleyici` ekleyip olaylarına bağlanın:
+
+  ```csharp
+  var dalga = GetComponent<DalgaGuncelleyici>();
+  // Penceredeki "Tamam" PaylasimAyarla(true), "Kapat" PaylasimAyarla(false) çağırsın.
+  dalga.PaylasimBildirimi += metin => PencereAc(metin);
+  dalga.DurumDegisti += d => cubuk.value = d.Oran;
+  // "Şimdi güncelle" düğmesi:
+  if (dalga.GuncellemeHazir) dalga.YenidenBaslat();
+  ```
+- **Godot, Unreal, Electron ve diğerleri:** `.dalga/status.json` dosyasını okuyun; ayrıntısı [Oyundan konuşma](#oyundan-konuşma) bölümünde.
+
+**6. Sunucuyu çalıştırıp sürümü yayınlayın;** sonraki iki bölüm. Yeni sürümün klasöründe de `dalga.exe` ve `dalga.json` bulunmalı.
 
 ## Yayınlama
 
@@ -105,3 +130,7 @@ Bozulan ya da silinen dosyalar için `dalga repair` komutu yalnızca bozuk parç
 - `cargo test --workspace`: birim ve uçtan uca testler
 - `cargo run --release -p dalga-server --example yuk -- 20000`: 20 bin çevrimiçi kullanıcıyla sunucu yükü
 - GitHub Actions'taki `internet` iş akışı: ayrı ağlardaki Linux, Windows ve macOS makineleri arasında gerçek dağıtım (macOS isteğe bağlı)
+
+## Lisans
+
+[MIT](LICENSE)

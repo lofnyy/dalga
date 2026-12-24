@@ -1,0 +1,9 @@
+{
+  "name": "com.lofnyy.dalga",
+  "version": "0.1.0",
+  "displayName": "Dalga Güncelleyici",
+  "description": "Dalga güncelleme sisteminin oyun içi bileşeni.",
+  "unity": "2021.3",
+  "license": "MIT",
+  "dependencies": { "com.unity.modules.jsonserialize": "1.0.0" }
+}
