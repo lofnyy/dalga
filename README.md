@@ -1,0 +1,107 @@
+# Dalga
+
+Oyunlar ve masaüstü uygulamaları için, güncellemeleri kullanıcıların birbirine dağıttığı güncelleme sistemi.
+Her motor ve dille çalışır (Unity, Godot, Unreal, Electron...).
+
+1. Yeni sürüm çıkar. Çevrimiçi olup paylaşımı açık kullanıcılardan **en çok çevrimiçi kalan ve en çok paylaşan** küçük bir grup onu sunucudan indirir.
+2. Geri kalan herkes parçaları bu gruptan ve birbirinden indirir. Yarısını indirmiş biri bile elindekini paylaşır.
+3. Eşlerden indiremeyen kimse güncellemesiz kalmaz: süre dolunca sunucu ona da açılır.
+
+| Parça | Görevi |
+|---|---|
+| `dalga-server` | Sürüm yayınlar; kimin nereden indireceğine karar verir |
+| `dalga` | Oyunla birlikte dağıtılır; indirir, paylaşır, kurar |
+| `entegrasyon/unity` | İsteğe bağlı Unity bileşeni |
+
+## Başlangıç
+
+```
+cargo build --release
+dalga-server keygen dalga.secret
+```
+
+`dalga.secret` güncellemelerinizi imzalar. **Yedekleyin, sunucuya koymayın, depoya eklemeyin.** Kaybederseniz yeni sürüm
+yayınlayamazsınız; çalan kişi oyuncularınıza istediği programı kurabilir.
+
+Oyun derlemenizin klasörüne `dalga` programını ve şu `dalga.json` dosyasını koyun:
+
+```json
+{
+  "app": "oyunum",
+  "server": "https://guncelleme.ornek.com",
+  "public_key": "keygen çıktısındaki public_key",
+  "launch": "Oyunum.exe"
+}
+```
+
+İsteğe bağlı: `upload_kib` (yükleme sınırı, KiB/sn; varsayılan 1024, 0 sınırsız) ve
+`relay` (`default`, `disabled` ya da kendi iroh relay adresleriniz).
+
+Kısayol oyunu değil `dalga play` komutunu açmalı. Oyun hemen başlar, güncelleme arkada iner, oyun kapanınca kurulur.
+
+## Yayınlama
+
+```
+dalga-server publish ./Derleme --app oyunum --version 1.2.0 --notes "Yeni harita"
+```
+
+`data/releases` klasörünü sunucuya kopyalayın: **önce `chunks`, sonra `manifests`**. Sunucu yeni sürümü kendisi fark eder.
+`--critical` acil düzeltmeler içindir: herkes beklemeden sunucudan da indirebilir (sunucu trafiği artar).
+
+## Sunucu
+
+```
+dalga-server run --data data --listen 127.0.0.1:8787
+dalga-server stats oyunum
+```
+
+Önüne HTTPS ve IP başına istek sınırı koyan bir ters vekil (Caddy, nginx) yerleştirin.
+
+| Ayar | Varsayılan | |
+|---|---|---|
+| `--seed-percent` | 5 | Paylaşanların yüzde kaçı ilk grupta olsun |
+| `--min-seeds` | 3 | İlk grubun en küçük boyu |
+| `--max-wait-secs` | 1800 | Paylaşan kimse yoksa en uzun bekleme |
+| `--stall-secs` | 120 | Eşlerden indirmesi yavaş kalana sunucunun açılma süresi |
+| `--max-rescue` | 50 | İlk grup dışında aynı anda sunucudan indirebilecek kişi |
+
+Puan = çevrimiçi saat + paylaşılan GB × 2; 14 günde yarılanır. Çevrimiçi süreyi sunucu ölçer, paylaşımı indirenler bildirir.
+
+## Oyundan konuşma
+
+Oyun, kurulum klasöründeki `.dalga` içinde dosya okuyup yazar. Unity'de `DalgaGuncelleyici.cs` bunu sizin için yapar.
+
+- `status.json` (oku): `{"status":{"event":"progress","done":..,"total":..},"share":true,"sharing_notice":"..."}`.
+  Olaylar: `up_to_date`, `update_found`, `waiting`, `progress`, `ready`, `applied`, `error`
+- `settings.json` (yaz): `{"share":false,"notice_seen":true}`
+- `restart` (boş dosya yaz, sonra oyunu kapat): güncelleme kurulur ve oyun yeniden açılır
+
+**`sharing_notice` boş değilse metni kullanıcıya gösterin** ve ayarlara bir paylaşım düğmesi koyun. Paylaşım açık geldiği için
+kullanıcı IP adresinin görülebildiğini ve internetinin kullanıldığını bilmelidir. Kendi ülkenizin veri koruma kurallarını
+(KVKK, GDPR) ayrıca kontrol edin.
+
+Kendi başlatıcınız varsa `dalga update --launch Oyunum.exe`, `dalga agent` ve `dalga apply` komutlarını kullanın;
+her satırda bir JSON olayı yazarlar.
+
+Bozulan ya da silinen dosyalar için `dalga repair` komutu yalnızca bozuk parçaları yeniden indirir (oyun kapalıyken).
+
+## Güvenlik
+
+- Sürüm listesi ed25519 ile imzalı, her parça BLAKE3 ile doğrulanır. Ne eşler ne de ele geçirilmiş bir sunucu değiştirilmiş dosya kurdurabilir.
+- Bozuk veri gönderen eş o indirme boyunca engellenir. Eski sürüme döndürme reddedilir.
+- Eşler arası bağlantı şifrelidir. Yalnızca uygulamanın kendi dosyaları paylaşılır.
+- Kurulum yarıda kesilirse sonraki açılışta eski sürüm geri gelir. Yalnızca eski sürümün kendi dosyaları silinir, kayıtlara dokunulmaz.
+
+## Sınırlar
+
+- Oyun klasörü yazılabilir olmalı; `Program Files` altında yönetici izni gerekir. `%LOCALAPPDATA%\Programs` uygundur.
+- Paylaşımı kapatan kullanıcının IP adresi, dosya indirdiği eşlere yine görünür.
+- `relay: default`, NAT arkasındakiler için iroh'un ortak sunucularını kullanır. Ciddi kullanımda kendi relay'inizi kurun.
+- İmzasız `.exe` dosyaları için Windows SmartScreen ya da güvenlik duvarı uyarı gösterebilir; `dalga.exe`'yi kod imzalama sertifikasıyla imzalayın.
+- Mobil ve konsol desteklenmez; oralarda mağazanın güncelleme sistemi zorunludur.
+
+## Test
+
+- `cargo test --workspace`: birim ve uçtan uca testler
+- `cargo run --release -p dalga-server --example yuk -- 20000`: 20 bin çevrimiçi kullanıcıyla sunucu yükü
+- GitHub Actions'taki `internet` iş akışı: ayrı ağlardaki Linux, Windows ve macOS makineleri arasında gerçek dağıtım

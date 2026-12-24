@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/server", "crates/client"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+dalga-core = { path = "crates/core" }
+anyhow = "1"
+blake3 = "1.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hex = "0.4"
+tokio = { version = "1", features = ["full"] }
+clap = { version = "4", features = ["derive"] }
+iroh = "1.7"
+
+[profile.release]
+lto = "thin"
+strip = true
+# Testler büyük dosya parçalıyor; bu ikisi optimize edilmezse çok yavaş kalır.
+[profile.dev.package.fastcdc]
+opt-level = 3
+[profile.dev.package.blake3]
+opt-level = 3
