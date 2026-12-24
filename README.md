@@ -104,4 +104,4 @@ Bozulan ya da silinen dosyalar için `dalga repair` komutu yalnızca bozuk parç
 
 - `cargo test --workspace`: birim ve uçtan uca testler
 - `cargo run --release -p dalga-server --example yuk -- 20000`: 20 bin çevrimiçi kullanıcıyla sunucu yükü
-- GitHub Actions'taki `internet` iş akışı: ayrı ağlardaki Linux, Windows ve macOS makineleri arasında gerçek dağıtım
+- GitHub Actions'taki `internet` iş akışı: ayrı ağlardaki Linux, Windows ve macOS makineleri arasında gerçek dağıtım (macOS isteğe bağlı)

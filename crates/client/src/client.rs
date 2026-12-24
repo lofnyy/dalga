@@ -262,7 +262,8 @@ impl Client {
                 let next = r.next_secs.clamp(1, 3600);
                 if r.latest > have {
                     return Ok(match self.download(r, None).await? {
-                        Outcome::Ready => next.max(1),
+                        // Sonucu download zaten bildirdi.
+                        Outcome::Ready => { announced = true; next }
                         _ => 0,
                     });
                 }
