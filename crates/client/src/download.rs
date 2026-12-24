@@ -238,17 +238,19 @@ pub async fn peer(job: Arc<Job>, ep: Endpoint, app: String, id: String, addr: St
             }
         }
         // Eş başına üç koldan indir; bitince haritayı tazele.
-        let lane = || async {
+        let lane = |extra: bool| { let (conn, seat, job, id) = (&conn, &seat, &job, &id); async move {
             loop {
+                // Aktarma sunucusu yavaştır; oradan tek kol yeter.
+                if extra && net::via_relay(conn) { return Ok(()) }
                 let claim = { let h = seat.have.lock().unwrap(); job.claim(Some(&h)) };
                 let Some(claim) = claim else { return Ok(()) };
                 let n = claim.n;
                 let hash: [u8; 32] = hex::decode(&job.chunks[n].hash).unwrap().try_into().unwrap();
-                match net::ask(&conn, 2, &hash, chunk::MAX).await {
+                match net::ask(conn, 2, &hash, chunk::MAX).await {
                     Ok(Answer::Data(d)) => {
                         let len = d.len() as u64;
-                        if !job.accept(n, d, Some(&id)).await { return Err(PeerEnd::Corrupt) }
-                        if net::via_relay(&conn) { job.inner.lock().unwrap().via_relay += len }
+                        if !job.accept(n, d, Some(id)).await { return Err(PeerEnd::Corrupt) }
+                        if net::via_relay(conn) { job.inner.lock().unwrap().via_relay += len }
                     }
                     Ok(Answer::Missing) => {
                         let mut g = job.inner.lock().unwrap();
@@ -259,8 +261,8 @@ pub async fn peer(job: Arc<Job>, ep: Endpoint, app: String, id: String, addr: St
                     Err(_) => return Err(PeerEnd::Lost),
                 }
             }
-        };
-        if let Err(e) = tokio::try_join!(lane(), lane(), lane()) { end = e; break }
+        } };
+        if let Err(e) = tokio::try_join!(lane(false), lane(true), lane(true)) { end = e; break }
         if !job.finished() { tokio::time::sleep(Duration::from_secs(1)).await }
     }
     drop(seat);

@@ -12,7 +12,7 @@ for _ in $(seq 300); do grep -q '"ready","version":"2.0"' olay.log && break; sle
 echo "== $AD"; grep -v '"progress"' olay.log || true
 echo "SONUC $AD $(grep '"progress"' olay.log | tail -1)"
 grep -q '"ready","version":"2.0"' olay.log
-sleep 45   # başkalarına paylaşmayı sürdür
+sleep 150   # başkalarına paylaşmayı sürdür
 kill $P; wait $P || true
 $D --dir oyun apply | cat
 cd oyun && tr -d '\r' < ../v2.sha256 | sed 's/\*/ /' | (sha256sum -c - 2>/dev/null || shasum -a 256 -c -)

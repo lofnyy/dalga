@@ -7,7 +7,7 @@ if [ "$1" = hazirla ]; then
   curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
   chmod +x cloudflared
   PK=$(./bin/dalga-server keygen k.secret | grep -o '[0-9a-f]\{64\}')
-  nohup ./bin/dalga-server run --min-seeds 1 --seed-percent 0 --stall-secs 600 --heartbeat-secs 5 --busy-secs 3 > sunucu.log 2>&1 &
+  nohup ./bin/dalga-server run --min-seeds 1 --seed-percent 0 --stall-secs 60 --heartbeat-secs 5 --busy-secs 3 > sunucu.log 2>&1 &
   nohup ./cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8787 > tunel.log 2>&1 &
   for _ in $(seq 60); do URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunel.log | head -1 || true); [ -n "$URL" ] && break; sleep 1; done
   [ -n "$URL" ] || { cat tunel.log; exit 1; }

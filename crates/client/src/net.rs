@@ -10,6 +10,9 @@ use tokio::sync::Semaphore;
 
 const MAX_UPLOADS: usize = 8;
 const MAX_CONNS: usize = 40;
+const TRANSFER_LIMIT: Duration = Duration::from_secs(300);
+/// Bu kadar süre tek bayt gelmezse eş kopmuş sayılır.
+const IDLE_LIMIT: Duration = Duration::from_secs(30);
 
 pub fn alpn(app: &str) -> Vec<u8> {
     format!("dalga/1/{app}").into_bytes()
@@ -115,7 +118,7 @@ pub async fn serve(ep: Endpoint, store: Arc<Store>, up: Arc<Uploads>) {
                         anyhow::Ok(())
                     };
                     // Okumayan bir eş yükleme yuvasını sonsuza dek tutamasın.
-                    let _ = tokio::time::timeout(Duration::from_secs(180), send).await;
+                    let _ = tokio::time::timeout(TRANSFER_LIMIT, send).await;
                     let _ = tx.finish();
                 });
             }
@@ -145,7 +148,12 @@ pub async fn ask(conn: &Connection, kind: u8, digest: &[u8; 32], limit: usize) -
         req[1..].copy_from_slice(digest);
         tx.write_all(&req).await?;
         tx.finish()?;
-        let mut v = rx.read_to_end(limit + 1).await?;
+        // Yavaş ama akan bağlantı kesilmez; yalnızca duran bağlantı kesilir.
+        let mut v = Vec::new();
+        while let Some(c) = tokio::time::timeout(IDLE_LIMIT, rx.read_chunk(64 * 1024)).await.context("eş yanıt vermiyor")?? {
+            v.extend_from_slice(&c);
+            anyhow::ensure!(v.len() <= limit + 1, "eş çok fazla veri gönderdi");
+        }
         Ok(match v.first() {
             Some(0) => { v.remove(0); Answer::Data(v) }
             Some(1) => Answer::Missing,
@@ -153,5 +161,5 @@ pub async fn ask(conn: &Connection, kind: u8, digest: &[u8; 32], limit: usize) -
             _ => bail!("eş geçersiz yanıt verdi"),
         })
     };
-    tokio::time::timeout(Duration::from_secs(90), work).await.context("eş zaman aşımı")?
+    tokio::time::timeout(TRANSFER_LIMIT, work).await.context("eş zaman aşımı")?
 }

@@ -11,7 +11,13 @@ use tokio::{sync::watch, task::JoinSet};
 
 const MAX_PEERS: usize = 12;
 const SLOW_WINDOW: Duration = Duration::from_secs(60);
-const SLOW_RATE: u64 = 50 * 1024;
+
+/// Eşlerden indirme, sunucudan yardım istemeyi gerektirecek kadar yavaş mı?
+fn is_slow(bytes: u64, secs: u64, left: u64) -> bool {
+    let rate = bytes / secs.max(1);
+    // Çok yavaş ya da orta hızda ama bu gidişle beş dakikadan uzun sürecek.
+    rate < 50 * 1024 || (rate < 512 * 1024 && left / rate > 300)
+}
 
 pub type Events = Arc<dyn Fn(Event) + Send + Sync>;
 
@@ -204,7 +210,7 @@ impl Client {
                 samples.push_back((Instant::now(), s.done));
                 while samples.get(1).is_some_and(|x| x.0.elapsed() >= SLOW_WINDOW) { samples.pop_front(); }
                 let (at, bytes) = samples[0];
-                let slow = at.elapsed() >= SLOW_WINDOW && (s.done - bytes) < SLOW_RATE * at.elapsed().as_secs();
+                let slow = at.elapsed() >= SLOW_WINDOW && is_slow(s.done - bytes, at.elapsed().as_secs(), job.total - s.done);
                 let permille = (s.done as u128 * 1000 / job.total.max(1) as u128) as u32;
                 let req = Checkin {
                     complete: self.complete(), partial: m.sequence, partial_permille: permille,
@@ -291,5 +297,18 @@ impl Client {
         let bye = self.checkin(Checkin { complete: self.complete(), leaving: true, ..Default::default() });
         let _ = tokio::time::timeout(Duration::from_secs(3), bye).await;
         let _ = tokio::time::timeout(Duration::from_secs(3), self.ep.close()).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn yavaslik() {
+        use super::is_slow;
+        const MB: u64 = 1 << 20;
+        assert!(is_slow(0, 60, MB)); // hiç akmıyor
+        assert!(is_slow(6 * MB, 60, 10_000 * MB)); // 100 KB/sn ile 10 GB
+        assert!(!is_slow(6 * MB, 60, 20 * MB)); // 100 KB/sn ama az kaldı
+        assert!(!is_slow(300 * MB, 60, 10_000 * MB)); // 5 MB/sn
     }
 }
