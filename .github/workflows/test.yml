@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -56,6 +56,22 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: "ikili-${{ runner.os }}", path: ikili }
 
+  # macOS dosyaları iki işlemci türünü içerir: yukarıda Apple'da, burada aynı dosyalar Intel'de denenir.
+  intel:
+    needs: programlar
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - uses: actions/download-artifact@v8
+        with: { name: ikili-macOS, path: ikili }
+      - run: |
+          chmod +x ikili/dalga-yayinci
+          pip install --quiet pyinstaller
+          bash deneme/programlar.sh ikili
+
   # Releases sayfasına konacak dosyalar; hazırlanabildikleri her gönderimde denenir.
   paket:
     needs: programlar
@@ -79,7 +95,7 @@ jobs:
   # "v1.2.3" gibi bir etiket gönderilince yayınlanır.
   yayinla:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, paket]
+    needs: [test, intel, paket]
     runs-on: ubuntu-latest
     permissions:
       contents: write

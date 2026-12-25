@@ -102,12 +102,12 @@ yine alır. Ad, e-posta ya da kullanım bilgisi toplanmaz; [nerede ne tutulduğu
 
 ## Denendiği yerler
 
-| | Windows | Linux | macOS (Apple) |
-|---|:---:|:---:|:---:|
-| Python, PyInstaller, Node.js, C, C# | ✅ | ✅ | ✅ |
-| Rust | ✅ | ✅ | ✅ |
-| Unity 6 (IL2CPP) | ✅ | | |
-| Electron | | | |
+| | Windows | Linux | macOS (Apple) | macOS (Intel) |
+|---|:---:|:---:|:---:|:---:|
+| Python, PyInstaller, Node.js, C, C# | ✅ | ✅ | ✅ | ✅ |
+| Rust | ✅ | ✅ | ✅ | ✅ |
+| Unity 6 (IL2CPP) | ✅ | | | |
+| Electron | | | | |
 
 İlk iki satırı GitHub Actions her değişiklikte dener: gerçek programlar açılır, güncellenir ve yeni sürümleriyle geri gelir. Unity elle
 denendi. Boş olanlar için kod hazır ama henüz denenmedi.
