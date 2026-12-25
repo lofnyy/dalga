@@ -112,6 +112,10 @@ yine alır. Ad, e-posta ya da kullanım bilgisi toplanmaz; [nerede ne tutulduğu
 İlk iki satırı GitHub Actions her değişiklikte dener: gerçek programlar açılır, güncellenir ve yeni sürümleriyle geri gelir. Unity elle
 denendi. Boş olanlar için kod hazır ama henüz denenmedi.
 
+**Gerçek internette:** GitHub'ın birbirinden ayrı beş makinesinde (3 Linux, Windows, Mac) 40 MB'lik bir güncelleme 11 saniyede herkese
+ulaştı. Sunucu dosyayı yalnızca bir kez gönderdi, kalan dört kopyayı kullanıcılar birbirine verdi. Ev bağlantılarında süre, kullanıcıların
+yükleme hızına bağlıdır.
+
 ## Sınırlar
 
 - Desteklenen sistemler: 64 bit Windows 10 ve sonrası, glibc 2.28 ve sonrasını kullanan 64 bit Linux (Ubuntu 20.04, Debian 10...), Apple ve
