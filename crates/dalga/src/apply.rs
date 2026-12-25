@@ -226,9 +226,15 @@ fn install(i: &Install, ready: &Ready, m: &Manifest) -> Result<()> {
         }
         for (p, had) in &j.place {
             #[cfg(unix)]
-            if m.files.iter().any(|f| &f.path == p && f.exec) {
+            {
                 use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(staged.join(p), fs::Permissions::from_mode(0o755))?;
+                let runs = |f: &Path| fs::metadata(f).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
+                // Listede işaretsiz olsa bile eskisi çalıştırılabiliyorsa yenisi de çalışsın; yoksa
+                // program bir daha açılamaz.
+                let listed = m.files.iter().any(|f| &f.path == p && f.exec);
+                if (listed || runs(&i.file(p))) && !runs(&staged.join(p)) {
+                    fs::set_permissions(staged.join(p), fs::Permissions::from_mode(0o755))?;
+                }
             }
             if *had {
                 let b = i.backup_dir().join(p);
@@ -409,6 +415,17 @@ mod tests {
         assert!(is_old(&i) && i.failure().count == 1);
         drop(f);
         assert!(apply(&i).unwrap().is_some() && is_new(&i) && i.failure().count == 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn calistirma_izni_korunur() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_d, i) = setup();
+        fs::set_permissions(i.file("p.exe"), fs::Permissions::from_mode(0o755)).unwrap();
+        apply(&i).unwrap().unwrap();
+        let runs = |p: &str| fs::metadata(i.file(p)).unwrap().permissions().mode() & 0o111 != 0;
+        assert!(is_new(&i) && runs("p.exe") && !runs("a"));
     }
 
     /// Çalışan programın kendisi de değiştirilebilir.

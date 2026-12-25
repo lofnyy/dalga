@@ -39,7 +39,6 @@ kişilere **bu dosyayla birlikte** verin; program hangi sürümde olduğunu onda
 | `--notlar "..."` | Programınızda gösterebileceğiniz sürüm notu |
 | `--acil` | Güvenlik düzeltmesi gibi beklemeyecek sürümler: herkes sırasını beklemeden sunucudan da indirebilir |
 | `--koru ayarlar.ini` | Kullanıcının değiştirdiği dosya; varsa üzerine yazılmaz. Birden çok kez yazılabilir. |
-| `--calistirilabilir program` | Linux ya da macOS programını Windows'ta yayınlıyorsanız çalıştırılabilir olacak dosya |
 | `--anahtar`, `--cikti` | Gizli anahtarın yeri ve sürümlerin yazılacağı klasör |
 
 Bilmeniz gerekenler:

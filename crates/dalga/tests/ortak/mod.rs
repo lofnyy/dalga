@@ -57,7 +57,7 @@ impl World {
 
     pub fn publish(&self, v: u32) {
         let version = format!("{v}.0");
-        let o = publish::Options { app: "oyun", version: &version, notes: "", critical: false, exec: &[], keep: &[] };
+        let o = publish::Options { app: "oyun", version: &version, notes: "", critical: false, keep: &[] };
         publish::publish(&self.build(v), &self.root.join("rel"), &self.key, &o).unwrap();
     }
 

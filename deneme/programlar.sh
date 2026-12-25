@@ -58,8 +58,7 @@ fi
 for d in python node c cs pyinstaller; do [[ $d == pyinstaller ]] && var pyinstaller || [[ " ${diller[*]} " == *" $d "* ]] || echo "atlandı: $d"; done
 
 yayinla() { for d in "${diller[@]}"; do
-  c=(); case $d in c|cs|cstek|tek) c=(--calistirilabilir program$X);; esac
-  "$Y" yayinla $d$1 --uygulama $d --surum $1.0 --anahtar k.secret ${c[@]+"${c[@]}"} > yayin.txt || { cat yayin.txt; exit 1; }
+  "$Y" yayinla $d$1 --uygulama $d --surum $1.0 --anahtar k.secret > yayin.txt || { cat yayin.txt; exit 1; }
 done; }
 yayinla 1
 "$Y" sunucu --dinle 127.0.0.1:$PORT --stun "" --yoklama 2 --indirirken-yoklama 1 > sunucu.txt 2>&1 &

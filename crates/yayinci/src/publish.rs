@@ -4,7 +4,7 @@ use dalga_core::{manifest::{MARKER, STATE_DIR}, ChunkRef, FileEntry, Manifest, S
 use ed25519_dalek::SigningKey;
 use fastcdc::v2020::StreamCDC;
 use sha2::{Digest, Sha256};
-use std::{fs::{self, File}, io::BufReader, path::{Path, PathBuf}};
+use std::{fs::{self, File}, io::{BufReader, Read}, path::{Path, PathBuf}};
 
 const CHUNK_MIN: usize = 128 * 1024;
 const CHUNK_AVG: usize = 512 * 1024;
@@ -14,7 +14,6 @@ pub struct Options<'a> {
     pub version: &'a str,
     pub notes: &'a str,
     pub critical: bool,
-    pub exec: &'a [String],
     pub keep: &'a [String],
 }
 
@@ -86,6 +85,14 @@ pub fn looks_like_user_data(path: &str) -> bool {
         || ["settings", "config", "ayar", "ayarlar"].iter().any(|n| name.split('.').next() == Some(*n))
 }
 
+/// Linux ve macOS'ta çalıştırma izni gereken dosyalar: ELF ve Mach-O programlar, `#!` ile
+/// başlayan betikler. İzin bilgisi Windows'ta hiç yoktur, zip'lerde kaybolur; içeriğe bakılır.
+fn is_program(src: &Path) -> Result<bool> {
+    let mut b = Vec::new();
+    File::open(src)?.take(4).read_to_end(&mut b)?;
+    Ok(b.starts_with(b"#!") || [*b"\x7fELF", [0xcf, 0xfa, 0xed, 0xfe], [0xca, 0xfe, 0xba, 0xbe]].iter().any(|m| b == m))
+}
+
 /// Dosyayı içeriğine göre parçalar: ortasına veri eklense bile sonraki parçalar aynı
 /// kaldığı için güncellemede yalnızca gerçekten değişen kısım iner.
 fn split(src: &Path, app_dir: &Path) -> Result<(Vec<ChunkRef>, Sha)> {
@@ -114,7 +121,7 @@ pub fn publish(build: &Path, out: &Path, key: &SigningKey, o: &Options) -> Resul
     walk(build, "", &mut paths).with_context(|| format!("{} okunamadı", build.display()))?;
     paths.sort();
     ensure!(!paths.is_empty(), "{} klasörü boş", build.display());
-    for e in o.exec.iter().chain(o.keep) {
+    for e in o.keep {
         ensure!(paths.contains(e), "klasörde böyle bir dosya yok: {e}");
     }
     let secret = hex::encode(key.to_bytes());
@@ -126,7 +133,7 @@ pub fn publish(build: &Path, out: &Path, key: &SigningKey, o: &Options) -> Resul
             "DURDURULDU: gizli anahtarınız yayınlanacak klasörün içinde ({path}). Klasörün dışına taşıyın.");
         let (chunks, sha256) = split(&src, &app_dir).with_context(|| format!("{path} işlenemedi"))?;
         #[allow(unused_mut)]
-        let mut exec = o.exec.contains(&path);
+        let mut exec = is_program(&src)?;
         #[cfg(unix)]
         { exec |= std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&src)?.permissions()) & 0o111 != 0; }
         let size = chunks.iter().map(|c| c.len as u64).sum();
@@ -176,7 +183,7 @@ mod tests {
         fs::write(b.join("program.py"), "print(1)").unwrap();
         keygen(&b.join("anahtarim.txt")).unwrap();
         let key = load_key(&b.join("anahtarim.txt")).unwrap();
-        let o = Options { app: "a", version: "1", notes: "", critical: false, exec: &[], keep: &[] };
+        let o = Options { app: "a", version: "1", notes: "", critical: false, keep: &[] };
         assert!(publish(&b, &out, &key, &o).unwrap_err().to_string().contains("gizli anahtar"));
         assert_eq!(latest_sequence(&out.join("a")).unwrap(), 0);
         fs::rename(b.join("anahtarim.txt"), d.path().join("anahtarim.txt")).unwrap();
@@ -184,6 +191,16 @@ mod tests {
         assert_eq!((m.sequence, m.files.len()), (1, 1));
         // İkinci yayında, klasöre konan sürüm dosyasının kendisi listeye girmez.
         assert_eq!(publish(&b, &out, &key, &o).unwrap().files.len(), 1);
+    }
+
+    #[test]
+    fn programlar_taninir() {
+        let d = tempfile::tempdir().unwrap();
+        for (icerik, beklenen) in [(&b"\x7fELF\x02"[..], true), (b"\xcf\xfa\xed\xfe\x07", true), (b"\xca\xfe\xba\xbe\0", true),
+            (b"#!/bin/sh\n", true), (b"MZ\x90\0", false), (b"#", false), (b"", false), (b"metin", false)] {
+            fs::write(d.path().join("x"), icerik).unwrap();
+            assert_eq!(is_program(&d.path().join("x")).unwrap(), beklenen, "{icerik:?}");
+        }
     }
 
     #[test]

@@ -167,7 +167,7 @@ fn files(bytes: usize) -> Files {
     let data: Vec<u8> = (0..bytes / 8).flat_map(|_| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x.to_le_bytes() }).collect();
     fs::write(build.join("veri"), data).unwrap();
     let key = SigningKey::from_bytes(&[4; 32]);
-    let o = publish::Options { app: "a", version: "1", notes: "", critical: false, exec: &[], keep: &[] };
+    let o = publish::Options { app: "a", version: "1", notes: "", critical: false, keep: &[] };
     let m = publish::publish(&build, &tmp.path().join("o"), &key, &o).unwrap();
     let s: dalga_core::SignedManifest = serde_json::from_slice(&fs::read(build.join("dalga.surum")).unwrap()).unwrap();
     Files { build, digest: s.digest(), m, tmp, key }

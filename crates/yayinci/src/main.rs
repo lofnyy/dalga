@@ -29,8 +29,6 @@ enum Cmd {
         #[arg(long)] acil: bool,
         /// Kullanıcının değiştirebileceği dosya; varsa üzerine yazılmaz (tekrarlanabilir)
         #[arg(long)] koru: Vec<String>,
-        /// Linux/macOS'ta çalıştırılabilir olacak dosya (tekrarlanabilir)
-        #[arg(long)] calistirilabilir: Vec<String>,
     },
     /// Güncelleme sunucusunu başlatır
     Sunucu {
@@ -59,10 +57,9 @@ async fn main() -> Result<()> {
             println!("Açık anahtar (programınızın koduna yazın): {}", publish::keygen(&dosya)?);
             println!("Gizli anahtar: {} (yedekleyin; programınızın klasörüne koymayın)", dosya.display());
         }
-        Cmd::Yayinla { klasor, uygulama, surum, anahtar, cikti, notlar, acil, koru, calistirilabilir } => {
-            let clean = |v: Vec<String>| v.into_iter().map(|p| p.replace('\\', "/").trim_start_matches("./").to_string()).collect::<Vec<_>>();
-            let (keep, exec) = (clean(koru), clean(calistirilabilir));
-            let o = publish::Options { app: &uygulama, version: &surum, notes: &notlar, critical: acil, exec: &exec, keep: &keep };
+        Cmd::Yayinla { klasor, uygulama, surum, anahtar, cikti, notlar, acil, koru } => {
+            let keep: Vec<_> = koru.into_iter().map(|p| p.replace('\\', "/").trim_start_matches("./").to_string()).collect();
+            let o = publish::Options { app: &uygulama, version: &surum, notes: &notlar, critical: acil, keep: &keep };
             let m = publish::publish(&klasor, &cikti, &publish::load_key(&anahtar)?, &o)?;
             println!("{uygulama} {surum} hazır (sıra {}, {} dosya, {:.1} MB)", m.sequence, m.files.len(), m.total_size() as f64 / 1e6);
             println!("Kullanıcılara verilecek klasör: {} (dalga.surum dosyasıyla birlikte)", klasor.display());

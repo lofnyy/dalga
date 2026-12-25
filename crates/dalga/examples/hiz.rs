@@ -13,7 +13,7 @@ fn main() {
     let data: Vec<u8> = (0..mb << 17).flat_map(|_| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x.to_le_bytes() }).collect();
     fs::write(build.join("veri"), data).unwrap();
     let key = ed25519_dalek::SigningKey::from_bytes(&[4; 32]);
-    let o = dalga_yayinci::publish::Options { app: "a", version: "1", notes: "", critical: false, exec: &[], keep: &[] };
+    let o = dalga_yayinci::publish::Options { app: "a", version: "1", notes: "", critical: false, keep: &[] };
     let t = Instant::now();
     let m = dalga_yayinci::publish::publish(&build, &tmp.path().join("o"), &key, &o).unwrap();
     println!("yayınlama {:.0} MB/sn", mb as f64 / t.elapsed().as_secs_f64());
