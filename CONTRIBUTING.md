@@ -19,7 +19,7 @@ bulduysanız ayrıntı vermeden bir konu açın; ayrıntıları özel bir güven
 | `bash deneme/programlar.sh ikili` | Python, PyInstaller, Node.js, C ve C# programlarını gerçekten güncelletir; bilgisayarda olmayan dilleri atlar |
 | Actions → *internet* | Sunucuyu ve beş kullanıcıyı ayrı makinelerde, gerçek internet üzerinden dener |
 
-Her gönderim Windows, Linux ve macOS'ta denenir.
+Her gönderim Windows, Linux ve Intel işlemcili Mac'te, her sürüm ayrıca Apple işlemcili Mac'te denenir.
 
 ## Yazım
 

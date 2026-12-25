@@ -4,6 +4,7 @@ on:
     branches: ["**"]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 # Aynı dala yeni gönderi gelince eskisini beklemenin anlamı yok.
@@ -18,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -31,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -56,10 +57,12 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: "ikili-${{ runner.os }}", path: ikili }
 
-  # macOS dosyaları iki işlemci türünü içerir: yukarıda Apple'da, burada aynı dosyalar Intel'de denenir.
-  intel:
+  # macOS dosyaları iki işlemci türünü içerir: yukarıda Intel'de, burada aynı dosyalar Apple işlemcide denenir. Bu makineler
+  # az olduğu için bazen uzun süre beklenir; bu yüzden yalnızca sürüm çıkarken ve elle başlatılınca.
+  apple:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     needs: programlar
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -71,6 +74,7 @@ jobs:
           chmod +x ikili/dalga-yayinci
           pip install --quiet pyinstaller
           bash deneme/programlar.sh ikili
+      - run: cargo test --workspace --locked -- --nocapture
 
   # Releases sayfasına konacak dosyalar; hazırlanabildikleri her gönderimde denenir.
   paket:
@@ -94,8 +98,8 @@ jobs:
 
   # "v1.2.3" gibi bir etiket gönderilince yayınlanır.
   yayinla:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, intel, paket]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [test, apple, paket]
     runs-on: ubuntu-latest
     permissions:
       contents: write

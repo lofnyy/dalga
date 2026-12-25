@@ -109,8 +109,8 @@ yine alır. Ad, e-posta ya da kullanım bilgisi toplanmaz; [nerede ne tutulduğu
 | Unity 6 (IL2CPP) | ✅ | | | |
 | Electron | | | | |
 
-İlk iki satırı GitHub Actions her değişiklikte dener: gerçek programlar açılır, güncellenir ve yeni sürümleriyle geri gelir. Unity elle
-denendi. Boş olanlar için kod hazır ama henüz denenmedi.
+İlk iki satırı GitHub Actions her değişiklikte (Apple işlemcili Mac'te her sürümde) dener: gerçek programlar açılır, güncellenir ve yeni
+sürümleriyle geri gelir. Unity elle denendi. Boş olanlar için kod hazır ama henüz denenmedi.
 
 **Gerçek internette:** GitHub'ın birbirinden ayrı beş makinesinde (3 Linux, Windows, Mac) 40 MB'lik bir güncelleme 11 saniyede herkese
 ulaştı. Sunucu dosyayı yalnızca bir kez gönderdi, kalan dört kopyayı kullanıcılar birbirine verdi. Ev bağlantılarında süre, kullanıcıların
