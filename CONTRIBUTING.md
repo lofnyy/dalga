@@ -31,4 +31,5 @@ Her gönderim Windows, Linux ve macOS'ta denenir.
 ## Yeni sürüm çıkarma
 
 `Cargo.toml` ve `entegrasyon/unity/package.json` içindeki sürümü değiştirin, `CHANGELOG.md`'ye bölümünü ekleyin, sonra
-`v<sürüm>` etiketini gönderin. Dosyaları GitHub Actions hazırlayıp Releases sayfasına koyar.
+`v<sürüm>` etiketini gönderin. Bütün denemeler geçerse GitHub Actions dosyaları hazırlayıp Releases sayfasına koyar. Bir iş
+"not acquired by Runner" diye düşerse boş makine bulunamamıştır; Actions sayfasında *Re-run failed jobs* düğmesine basın.
