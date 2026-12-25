@@ -165,9 +165,10 @@ impl Engine {
             if got.is_none() { self.nap(Duration::from_secs(10)) }
             self.locks.lock().0 = got;
         }
-        let mut wait = 10;
+        // Ağ yoksa beklemeler iki katına çıkarak uzar; Wi-Fi geç bağlanınca iş dakikalara kalmaz.
+        let mut wait = 2;
         let mut step = |r: Result<u64>| match r {
-            Ok(n) => { wait = 10; n }
+            Ok(n) => { wait = 2; n }
             Err(e) => {
                 if !self.stopped() { self.fail(format!("{e:#}")) }
                 wait = (wait * 2).min(300);
