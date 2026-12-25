@@ -289,7 +289,9 @@ fn kayipli_uzak_hat() {
     let t = wait(&job, 50);
     let mbit = 24.0 * 8.4 / t;
     println!("kayıplı uzak hat (50 Mbit, 100 ms, %1 kayıp): {mbit:.0} Mbit/sn");
-    assert!(mbit > 25.0, "çok yavaş: {mbit:.0}");
+    // Kaybı tıkanma sanan (TCP Reno gibi) bir denetim bu hatta 1-2 Mbit/sn'de kalır. Benzetim gerçek
+    // zamanda çalıştığı için sonuç makineye de bağlı: masaüstünde 33-38, GitHub'da 21'e indiği oldu.
+    assert!(mbit > 12.0, "çok yavaş: {mbit:.0}");
     check(&f, 2);
 }
 
