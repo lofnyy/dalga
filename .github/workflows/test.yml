@@ -9,7 +9,7 @@ permissions:
   contents: read
 # Aynı dala yeni gönderi gelince eskisini beklemenin anlamı yok.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 defaults:
   run:

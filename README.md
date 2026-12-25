@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/lofnyy/dalga/releases/latest"><img alt="Son sürüm" src="https://img.shields.io/github/v/release/lofnyy/dalga?label=s%C3%BCr%C3%BCm&color=2b8f8d"></a>
-  <a href="https://github.com/lofnyy/dalga/actions/workflows/test.yml"><img alt="Testler" src="https://img.shields.io/github/actions/workflow/status/lofnyy/dalga/test.yml?branch=main&label=testler"></a>
+  <a href="https://github.com/lofnyy/dalga/actions/workflows/test.yml"><img alt="Testler" src="https://img.shields.io/github/actions/workflow/status/lofnyy/dalga/test.yml?branch=main&event=push&label=testler"></a>
   <img alt="Windows, Linux ve macOS" src="https://img.shields.io/badge/Windows_%7C_Linux_%7C_macOS-1f3d55">
   <a href="LICENSE"><img alt="Lisans: MIT" src="https://img.shields.io/badge/lisans-MIT-1f3d55"></a>
 </p>
