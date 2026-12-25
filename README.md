@@ -132,6 +132,9 @@ Hata bildirimi ve katkılar için [CONTRIBUTING.md](CONTRIBUTING.md), değişikl
 
 [MIT](LICENSE) © lofnyy
 
+Kütüphanenin içindeki açık kaynak bileşenlerin lisansları, indirdiğiniz paketteki `LISANSLAR.txt` dosyasındadır. Programınızı dağıtırken bu
+metinleri de verin.
+
 <details>
 <summary><b>English</b></summary>
 

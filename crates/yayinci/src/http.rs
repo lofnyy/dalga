@@ -77,11 +77,15 @@ impl App {
         let new = match old {
             Some(l) if l.rel.sequence == seq => Some(l),
             _ if seq == 0 => None,
-            _ => {
-                let (_, m) = self.signed(app, seq)?;
-                let rel = Release { sequence: seq, critical: m.critical, total_size: m.total_size() };
-                Some(Arc::new(Latest { rel: Arc::new(rel), version: m.version }))
-            }
+            old => match self.signed(app, seq) {
+                Ok((_, m)) => {
+                    let rel = Release { sequence: seq, critical: m.critical, total_size: m.total_size() };
+                    Some(Arc::new(Latest { rel: Arc::new(rel), version: m.version }))
+                }
+                // Liste henüz sunucuya kopyalanıyor olabilir; bitene kadar eski sürüm geçerlidir.
+                Err(_) if old.is_some() => old,
+                Err(e) => return Err(e),
+            },
         };
         cache.insert(app.into(), (Instant::now(), new.clone()));
         Ok(new)
@@ -343,6 +347,30 @@ async fn chunk(State(s): State<Arc<App>>, UrlPath((app, hash)): UrlPath<(String,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn yarim_kopyalanan_surum_beklenir() {
+        let d = tempfile::tempdir().unwrap();
+        let (build, rel) = (d.path().join("b"), d.path().join("rel"));
+        std::fs::create_dir(&build).unwrap();
+        std::fs::write(build.join("program"), "1").unwrap();
+        let key = ed25519_dalek::SigningKey::from_bytes(&[5; 32]);
+        let o = publish::Options { app: "a", version: "1", notes: "", critical: false, keep: &[] };
+        let app = App::new(rel.clone(), Db::memory().unwrap(), Policy::default(), vec![]);
+        let latest = || {
+            for l in app.latest.lock().unwrap().values_mut() { l.0 -= RESCAN }
+            app.latest("a").unwrap().map(|l| l.rel.sequence)
+        };
+        publish::publish(&build, &rel, &key, &o).unwrap();
+        assert_eq!(latest(), Some(1));
+        publish::publish(&build, &rel, &key, &o).unwrap();
+        let p = publish::manifest_path(&rel.join("a"), 2);
+        let full = std::fs::read(&p).unwrap();
+        std::fs::write(&p, &full[..full.len() / 2]).unwrap();
+        assert_eq!(latest(), Some(1));
+        std::fs::write(&p, &full).unwrap();
+        assert_eq!(latest(), Some(2));
+    }
 
     #[test]
     fn yerel_adres_yabanciya_verilmez() {

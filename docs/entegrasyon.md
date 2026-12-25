@@ -9,7 +9,8 @@ Hangi dili kullanırsanız kullanın adımlar aynıdır:
 2. **`baslat`'ı en başta çağırın,** programınız kendi dosyalarını açmadan önce. Kurulmayı bekleyen bir sürüm varsa onu kurar
    ve programı yeniden açar.
 3. **`bildirim` metnini kullanıcıya gösterin.** Paylaşım açık gelir ve kullanıcının internetini kullanır; bunu bilmesi
-   gerekir. Programınız bu metni almadan kimseye dosya gönderilmez. Metin her kurulumda bir kez dolu döner.
+   gerekir. Programınız bu metni almadan kimseye dosya gönderilmez. Metin her kurulumda bir kez dolu döner; Türkçedir, isterseniz
+   yerine kendi dilinizde yazdığınızı gösterin.
 4. **Ayarlarınıza bir paylaşım düğmesi koyun** ve `paylasim` işlevine bağlayın. Kapatan kullanıcı güncellemeleri yine alır.
 
 Bu kadarı yeter: güncelleme arkada iner ve program kapanınca kurulur. İsterseniz `hazir` doğru olunca bir "Şimdi güncelle"

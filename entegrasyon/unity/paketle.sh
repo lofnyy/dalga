@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Unity paketini hazırlar: paketle.sh <kütüphanelerin klasörü> <çıktı.tgz>
-# Klasörde bulunanlar eklenir: dalga.dll, libdalga.so, libdalga.dylib
+# Klasörde bulunanlar eklenir: dalga.dll, libdalga.so, libdalga.dylib, LISANSLAR.txt
 set -euo pipefail
 burada=$(cd "$(dirname "$0")" && pwd)
 is=$(mktemp -d); trap 'rm -rf "$is"' EXIT
@@ -47,6 +47,10 @@ for f in Dalga.cs DalgaGuncelleyici.cs; do meta $f "MonoImporter:
 meta Plugins "folderAsset: yes
 DefaultImporter:
   externalObjects: {}"
+metin() { cp "$1" "$p/$2"; meta "$2" "TextScriptImporter:
+  externalObjects: {}"; }
+metin "$burada/../../LICENSE" LICENSE.md
+[ ! -f "$kaynak/LISANSLAR.txt" ] || metin "$kaynak/LISANSLAR.txt" "Third Party Notices.md"
 eklenti dalga.dll Windows Win64 x86_64
 eklenti libdalga.so Linux Linux64 x86_64
 eklenti libdalga.dylib OSX OSXUniversal AnyCPU

@@ -53,8 +53,8 @@ Bilmeniz gerekenler:
 Hep açık duran, internetten ulaşılabilen bir bilgisayar gerekir; küçük bir Linux sunucusu (VPS) yeter. Aşağıdakiler
 `guncelle.ornek.com` adresini sunucunuza yönlendirdiğinizi varsayar.
 
-**1. Dosyaları kopyalayın.** Sunucuda `dalga` adlı bir kullanıcı ve `/opt/dalga` klasörü açın; içine `linux-x64/dalga-yayinci`
-dosyasını koyup çalıştırılabilir yapın (`chmod +x`).
+**1. Dosyaları kopyalayın.** Sunucuda `dalga` adlı bir kullanıcı ve ona ait bir `/opt/dalga` klasörü açın; içine
+`linux-x64/dalga-yayinci` dosyasını koyup çalıştırılabilir yapın (`chmod +x`).
 
 **2. Hep çalışsın.** `/etc/systemd/system/dalga.service`:
 

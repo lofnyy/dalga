@@ -13,6 +13,7 @@ cp "$kaynak"/ikili-Linux/{libdalga.so,dalga-yayinci} "$p/linux-x64/"
 cp "$kaynak"/ikili-macOS/{libdalga.dylib,dalga-yayinci} "$p/macos/"
 chmod +x "$p"/{linux-x64,macos}/dalga-yayinci
 cp -r "$kok"/entegrasyon/{python,csharp,node,c} "$kok/LICENSE" "$p/"
+python3 "$kok/araclar/lisanslar.py" > "$p/LISANSLAR.txt"
 cat > "$p/OKUBENI.txt" <<M
 Dalga $surum
 https://github.com/lofnyy/dalga
@@ -31,7 +32,7 @@ Yalnızca sizde duracak uygulama (kullanıcılara vermeyin): dalga-yayinci
 Adım adım anlatım: https://github.com/lofnyy/dalga#hızlı-başlangıç
 M
 (cd "$is" && zip -qr "$cikti/dalga-$surum.zip" "dalga-$surum")
-cp "$p"/{windows-x64/dalga.dll,linux-x64/libdalga.so,macos/libdalga.dylib} "$is/unity/"
+cp "$p"/{windows-x64/dalga.dll,linux-x64/libdalga.so,macos/libdalga.dylib,LISANSLAR.txt} "$is/unity/"
 bash "$kok/entegrasyon/unity/paketle.sh" "$is/unity" "$cikti/dalga-unity-$surum.tgz"
 (cd "$cikti" && sha256sum dalga-* > SHA256SUMS.txt && cat SHA256SUMS.txt && ls -l)
 
