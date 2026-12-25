@@ -1,0 +1,9 @@
+# Ed25519'un AVX2 için ayrıca yazılmış hâli gömülen kütüphaneyi 45 KB büyütüyor. Güncelleme
+# başına tek imza doğrulandığı için hızının önemi yok.
+[target.'cfg(all())']
+rustflags = ["--cfg", 'curve25519_dalek_backend="serial"']
+
+# Visual C++ paketi her kullanıcıda kurulu değildir; gereken kısmı içeri alınır. Windows 10'dan
+# beri Windows'un kendisinde bulunan C kütüphanesi (UCRT) ise dışarıda kalır, yer kaplamaz.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/NODEFAULTLIB:libucrt.lib", "-C", "link-arg=/DEFAULTLIB:ucrt.lib"]

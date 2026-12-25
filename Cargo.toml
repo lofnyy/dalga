@@ -1,27 +1,35 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/server", "crates/client"]
+members = ["crates/core", "crates/dalga", "crates/yayinci"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
+license = "MIT"
 
 [workspace.dependencies]
 dalga-core = { path = "crates/core" }
 anyhow = "1"
-blake3 = "1.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 hex = "0.4"
-tokio = { version = "1", features = ["full"] }
-clap = { version = "4", features = ["derive"] }
-iroh = "1.7"
+ed25519-dalek = { version = "3", default-features = false, features = ["alloc"] }
 
 [profile.release]
-lto = "thin"
+# "s" kütüphaneyi 50 KB büyütüyor; ölçülebilir bir hız farkı yok.
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
 strip = true
+# Boyuttan çok hızın önemli olduğu yerler.
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.fastcdc]
+opt-level = 3
+[profile.release.package.libsqlite3-sys]
+opt-level = 3
 # Testler büyük dosya parçalıyor; bu ikisi optimize edilmezse çok yavaş kalır.
 [profile.dev.package.fastcdc]
 opt-level = 3
-[profile.dev.package.blake3]
+[profile.dev.package.sha2]
 opt-level = 3

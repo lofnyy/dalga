@@ -1,14 +1,18 @@
+use crate::Sha;
 use anyhow::{bail, ensure, Context, Result};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-const DOMAIN: &[u8] = b"dalga-manifest-v1\n";
+const DOMAIN: &[u8] = b"dalga-manifest-v2\n";
+/// Kütüphanenin çalışma klasörü.
 pub const STATE_DIR: &str = ".dalga";
+/// Klasördeki sürümün imzalı listesi. Yayınlarken derleme klasörüne konur, güncellemede yenilenir.
+pub const MARKER: &str = "dalga.surum";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChunkRef {
-    pub hash: String,
+    pub hash: Sha,
     pub len: u32,
 }
 
@@ -17,8 +21,13 @@ pub struct FileEntry {
     /// `/` ile ayrılmış, kurulum klasörüne göreli yol.
     pub path: String,
     pub size: u64,
-    #[serde(default)]
+    /// Dosyanın tamamının özeti; kurmadan önceki son kontrol.
+    pub sha256: Sha,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exec: bool,
+    /// Kullanıcının değiştirebileceği dosya: varsa ne üzerine yazılır ne silinir.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep: bool,
     pub chunks: Vec<ChunkRef>,
 }
 
@@ -27,7 +36,7 @@ pub struct Manifest {
     pub format: u32,
     pub app: String,
     pub version: String,
-    /// Her yayında artar. İstemci daha küçük numaraya asla dönmez.
+    /// Her yayında artar. Kütüphane daha küçük numaraya asla dönmez.
     pub sequence: u64,
     #[serde(default)]
     pub critical: bool,
@@ -54,25 +63,22 @@ impl SignedManifest {
 
     /// İmzayı doğrular ve ancak ondan sonra içeriği okur.
     pub fn verify(&self, public_key_hex: &str, app: &str) -> Result<Manifest> {
-        let key: [u8; 32] = hex::decode(public_key_hex)
+        let key = Sha::parse(public_key_hex).context("açık anahtar 64 haneli hex olmalı")?.0;
+        let sig: [u8; 64] = hex::decode(&self.signature).ok().and_then(|v| v.try_into().ok()).context("imza biçimi bozuk")?;
+        VerifyingKey::from_bytes(&key)
             .ok()
-            .and_then(|v| v.try_into().ok())
-            .context("public_key 64 haneli hex olmalı")?;
-        let sig: [u8; 64] = hex::decode(&self.signature)
-            .ok()
-            .and_then(|v| v.try_into().ok())
-            .context("imza biçimi bozuk")?;
-        VerifyingKey::from_bytes(&key)?
+            .context("açık anahtar geçersiz")?
             .verify_strict(&[DOMAIN, self.manifest.as_bytes()].concat(), &Signature::from_bytes(&sig))
-            .context("manifest imzası geçersiz")?;
-        let m: Manifest = serde_json::from_str(&self.manifest)?;
-        ensure!(m.app == app, "manifest başka bir uygulamaya ait: {}", m.app);
+            .ok()
+            .context("sürüm listesinin imzası geçersiz")?;
+        let m: Manifest = serde_json::from_slice(self.manifest.as_bytes())?;
+        ensure!(m.app == app, "sürüm listesi başka bir uygulamaya ait: {}", m.app);
         m.validate()?;
         Ok(m)
     }
 
-    pub fn digest(&self) -> [u8; 32] {
-        *blake3::hash(self.manifest.as_bytes()).as_bytes()
+    pub fn digest(&self) -> Sha {
+        Sha::of(self.manifest.as_bytes())
     }
 }
 
@@ -83,14 +89,14 @@ impl Manifest {
 
     /// Eşler arası bit haritasının sırası: tekrarsız ve sıralı parça listesi.
     pub fn unique_chunks(&self) -> Vec<ChunkRef> {
-        let mut v: Vec<_> = self.files.iter().flat_map(|f| f.chunks.iter().cloned()).collect();
-        v.sort_by(|a, b| a.hash.cmp(&b.hash));
-        v.dedup_by(|a, b| a.hash == b.hash);
+        let mut v: Vec<_> = self.files.iter().flat_map(|f| f.chunks.iter().copied()).collect();
+        v.sort_by_key(|c| c.hash);
+        v.dedup_by_key(|c| c.hash);
         v
     }
 
     pub fn validate(&self) -> Result<()> {
-        ensure!(self.format == 1, "bilinmeyen manifest biçimi: {}", self.format);
+        ensure!(self.format == 2, "bilinmeyen sürüm listesi biçimi: {}", self.format);
         ensure!(crate::valid_app_name(&self.app), "geçersiz uygulama adı");
         ensure!(self.sequence > 0, "sequence 1 veya daha büyük olmalı");
         let mut seen = HashSet::new();
@@ -104,8 +110,7 @@ impl Manifest {
             ensure!(seen.insert(low), "aynı yol iki kez geçiyor: {}", f.path);
             let mut sum = 0u64;
             for c in &f.chunks {
-                ensure!(crate::valid_hash(&c.hash), "geçersiz parça özeti");
-                ensure!(c.len > 0 && c.len as usize <= crate::chunk::MAX, "geçersiz parça boyu");
+                ensure!(c.len > 0 && c.len as usize <= crate::CHUNK_MAX, "geçersiz parça boyu");
                 sum += c.len as u64;
             }
             ensure!(sum == f.size, "parça toplamı dosya boyuna eşit değil: {}", f.path);
@@ -136,7 +141,8 @@ pub fn check_path(p: &str) -> Result<()> {
             || numbered("COM")
             || numbered("LPT");
         // "~" kısa ad (8.3) hilesiyle .dalga klasörüne ulaşmayı engeller.
-        let reserved = i == 0 && (part.eq_ignore_ascii_case(STATE_DIR) || part.to_ascii_uppercase().starts_with("DALGA~"));
+        let reserved = i == 0
+            && (part.eq_ignore_ascii_case(STATE_DIR) || part.eq_ignore_ascii_case(MARKER) || part.to_ascii_uppercase().starts_with("DALGA~"));
         ensure!(!bad && !device && !reserved, "izin verilmeyen yol: {p}");
     }
     Ok(())
@@ -148,13 +154,25 @@ mod tests {
 
     fn sample() -> Manifest {
         Manifest {
-            format: 1, app: "oyun".into(), version: "1.0".into(), sequence: 1, critical: false,
+            format: 2, app: "oyun".into(), version: "1.0".into(), sequence: 1, critical: false,
             notes: String::new(), created: 0,
             files: vec![FileEntry {
-                path: "veri/a.bin".into(), size: 3, exec: false,
-                chunks: vec![ChunkRef { hash: crate::chunk::hash(b"abc"), len: 3 }],
+                path: "veri/a.bin".into(), size: 3, sha256: Sha::of(b"abc"), exec: false, keep: false,
+                chunks: vec![ChunkRef { hash: Sha::of(b"abc"), len: 3 }],
             }],
         }
+    }
+
+    #[test]
+    fn ozet_gercekten_sha256() {
+        // FIPS 180-2'deki örnek.
+        let want = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(Sha::of(b"abc").to_string(), want);
+        let p = std::env::temp_dir().join(format!("dalga-sha-{}", std::process::id()));
+        std::fs::write(&p, b"abc").unwrap();
+        assert_eq!(Sha::of_file(&p).unwrap().to_string(), want);
+        std::fs::remove_file(p).unwrap();
+        assert!(Sha::parse(want).is_some() && Sha::parse(&want.to_uppercase()).is_none() && Sha::parse("ab").is_none());
     }
 
     #[test]
@@ -172,11 +190,11 @@ mod tests {
 
     #[test]
     fn tehlikeli_yollar() {
-        for p in ["../a", "a/../b", "/etc/x", "C:/x", "a\\b", ".dalga/x", ".DALGA/x", "DALGA~1/x",
+        for p in ["../a", "a/../b", "/etc/x", "C:/x", "a\\b", ".dalga/x", ".DALGA/x", "DALGA~1/x", "Dalga.surum",
                   "a//b", "nul", "x/COM1.txt", "a.", "b /c", "", "a:ads"] {
             assert!(check_path(p).is_err(), "{p} kabul edildi");
         }
-        for p in ["oyun.exe", "Oyun_Data/level0", "a/.gizli", "Türkçe ad/ş.txt", "common.dll", "b/.dalga"] {
+        for p in ["oyun.exe", "Oyun_Data/level0", "a/.gizli", "Türkçe ad/ş.txt", "common.dll", "b/.dalga", "dalga.dll"] {
             assert!(check_path(p).is_ok(), "{p} reddedildi");
         }
     }
@@ -194,23 +212,5 @@ mod tests {
         assert!(m.validate().is_ok());
         m.files[1].size = 4;
         assert!(m.validate().is_err());
-    }
-
-    #[test]
-    fn araya_ekleme_az_parca_degistirir() {
-        let d = tempfile::tempdir().unwrap();
-        let mut x = 1u64;
-        let mut data: Vec<u8> = (0..12_000_000)
-            .map(|_| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x as u8 })
-            .collect();
-        let p = d.path().join("a");
-        std::fs::write(&p, &data).unwrap();
-        let old = crate::chunk::split_file(&p, |_, _| Ok(())).unwrap();
-        data.splice(5_000_000..5_000_000, *b"yeni veri");
-        std::fs::write(&p, &data).unwrap();
-        let new = crate::chunk::split_file(&p, |_, _| Ok(())).unwrap();
-        let old: HashSet<_> = old.into_iter().map(|c| c.hash).collect();
-        let changed = new.iter().filter(|c| !old.contains(&c.hash)).count();
-        assert!(changed <= 3, "{changed}/{} parça değişti", new.len());
     }
 }

@@ -1,9 +1,10 @@
 {
   "name": "com.lofnyy.dalga",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Dalga Güncelleyici",
-  "description": "Dalga güncelleme sisteminin oyun içi bileşeni.",
+  "description": "Oyunun içine gömülen, güncellemeleri oyuncuların birbirine dağıttığı güncelleyici.",
   "unity": "2021.3",
   "license": "MIT",
+  "author": { "name": "lofnyy", "url": "https://github.com/lofnyy/dalga" },
   "dependencies": { "com.unity.modules.jsonserialize": "1.0.0" }
 }

@@ -1,0 +1,26 @@
+[package]
+name = "dalga-yayinci"
+description = "Dalga'nın geliştiricide duran uygulaması: sürüm yayınlar, sunucuyu çalıştırır"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dalga-core.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+ed25519-dalek.workspace = true
+axum = "0.8"
+clap = { version = "4", features = ["derive"] }
+fastcdc = "5"
+rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
+sha2 = "0.11"
+tokio = { version = "1", features = ["full"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

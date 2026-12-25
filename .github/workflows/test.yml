@@ -1,11 +1,18 @@
 name: test
 on:
   push:
-    branches: [main]
+    branches: ["**"]
     tags: ["v*"]
   pull_request:
 permissions:
   contents: read
+# Aynı dala yeni gönderi gelince eskisini beklemenin anlamı yok.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+defaults:
+  run:
+    shell: bash
 jobs:
   test:
     strategy:
@@ -17,26 +24,74 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked
+
+  # Dağıtılacak dosyaları derler; Python, PyInstaller, Node.js, C ve C# programlarını onlarla güncelletir.
+  programlar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - name: Derle
+        if: runner.os != 'Linux'
+        run: bash araclar/derle.sh ikili
+      # Eski dağıtımlarda da açılsın diye glibc 2.28 bulunan bir ortamda.
+      - name: Derle (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME -v "$HOME/.cargo:$HOME/.cargo" -v "$HOME/.rustup:$HOME/.rustup" \
+            -v "$PWD:$PWD" -w "$PWD" quay.io/pypa/manylinux_2_28_x86_64 \
+            bash -c 'PATH="$HOME/.cargo/bin:$PATH" bash araclar/derle.sh ikili'
+          objdump -T ikili/* | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+      - name: Programları güncellet
+        run: |
+          pip install --quiet pyinstaller
+          bash deneme/programlar.sh ikili
+      - uses: actions/upload-artifact@v7
+        with: { name: "ikili-${{ runner.os }}", path: ikili }
+
+  # Releases sayfasına konacak dosyalar; hazırlanabildikleri her gönderimde denenir.
+  paket:
+    needs: programlar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: "ikili-*" }
+      - run: |
+          surum=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          bash araclar/paketle.sh "$surum" . paket
+          # Bu sürümün CHANGELOG.md'deki bölümü yayının açıklaması olur.
+          awk -v s="## $surum" 'index($0, "## ") == 1 { yaz = index($0, s) == 1; next } yaz' CHANGELOG.md > notlar.md
+          [ -s notlar.md ] || { echo "HATA: CHANGELOG.md içinde $surum bölümü yok"; exit 1; }
+          echo "$surum" > surum.txt; cat notlar.md
       - uses: actions/upload-artifact@v7
         with:
-          name: dalga-${{ runner.os }}
+          name: yayin
           path: |
-            target/release/dalga
-            target/release/dalga.exe
-            target/release/dalga-server
-            target/release/dalga-server.exe
-  # "v1.2.3" gibi bir etiket gönderilince hazır programları Releases sayfasına koyar.
-  release:
+            paket
+            notlar.md
+            surum.txt
+
+  # "v1.2.3" gibi bir etiket gönderilince yayınlanır.
+  yayinla:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [test, paket]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
+        with: { name: yayin }
       - run: |
-          for d in dalga-*; do chmod +x "$d"/*; tar -czf "$d.tar.gz" -C "$d" .; done
-          gh release create "$GITHUB_REF_NAME" dalga-*.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes
+          surum=$(cat surum.txt)
+          [ "v$surum" = "$GITHUB_REF_NAME" ] || { echo "HATA: etiket $GITHUB_REF_NAME, Cargo.toml $surum"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" paket/* --verify-tag --title "Dalga $surum" --notes-file notlar.md
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

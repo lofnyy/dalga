@@ -3,89 +3,76 @@ using System.IO;
 using UnityEngine;
 
 /// <summary>
-/// Dalga güncelleyicinin oyun içi yüzü. Oyunu "dalga.exe play" açar; bu bileşen yalnızca
-/// .dalga klasöründeki dosyaları okuyup yazar. Bu yüzden Mono ve IL2CPP'de aynı çalışır.
+/// Dalga güncelleyicinin Unity bileşeni: ilk sahnedeki bir nesneye ekleyip üç alanı doldurun.
+/// Windows, Linux ve macOS oyunlarında (Mono ve IL2CPP) çalışır; editörde hiçbir şey yapmaz.
 /// </summary>
+[AddComponentMenu("Dalga Güncelleyici")]
+[DefaultExecutionOrder(-32000)]
 public class DalgaGuncelleyici : MonoBehaviour
 {
     [Serializable]
     public class Durum
     {
-        // up_to_date, update_found, waiting, progress, ready, applied, error
-        public string @event;
-        public string version, notes, message;
-        public bool critical;
-        public long done, total, from_server, from_peers, via_relay;
-        public int peers;
+        /// <summary>kapali, kontrol, guncel, bekliyor, iniyor, hazir ya da hata</summary>
+        public string durum = "kapali";
+        public string surum, yeni_surum, notlar, bildirim, hata;
+        public bool acil, paylasim;
+        public long inen, toplam, sunucudan, kullanicilardan, gonderilen;
+        public int bagli;
 
-        public float Oran => total > 0 ? (float)done / total : 0f;
+        public float Oran => toplam > 0 ? (float)inen / toplam : 0f;
     }
 
-    [Serializable] class Dosya { public Durum status; public bool share; public string sharing_notice; }
-    [Serializable] class Ayar { public bool share; public bool notice_seen; }
+    [Tooltip("Yayınlarken --uygulama ile verdiğiniz ad")]
+    public string uygulama;
+    [Tooltip("Güncelleme sunucunuz, ör. https://guncelle.ornek.com")]
+    public string sunucu;
+    [Tooltip("\"dalga-yayinci anahtar\" komutunun yazdığı açık anahtar")]
+    public string acikAnahtar;
 
-    /// <summary>Durum değişince çağrılır (indirme ilerlemesi dahil).</summary>
+    /// <summary>Durum değişince (indirme ilerledikçe de) çağrılır.</summary>
     public event Action<Durum> DurumDegisti;
 
     /// <summary>
-    /// Kullanıcıya gösterilmesi gereken paylaşım bilgisi. Pencerede "Tamam" için
-    /// PaylasimAyarla(true), "Kapat" için PaylasimAyarla(false) çağırın.
+    /// Oyuncuya bir kez göstermeniz gereken paylaşım bilgisi. Buna abone olmazsanız kimsenin
+    /// internetinden dosya gönderilmez, yani bütün indirmeler sunucunuzdan yapılır.
     /// </summary>
     public event Action<string> PaylasimBildirimi;
 
-    public Durum Son { get; private set; }
-    public bool PaylasimAcik { get; private set; } = true;
-    public bool GuncellemeHazir => Son != null && Son.@event == "ready";
+    public Durum Son { get; private set; } = new Durum();
+    public bool GuncellemeHazir => Dalga.Hazir;
 
-    string klasor, sonMetin;
+    string sonMetin;
     float sonraki;
-    bool bildirildi;
 
-    void Awake()
+    void Start()
     {
         DontDestroyOnLoad(gameObject);
-        klasor = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", ".dalga");
-        // Oyun dalga olmadan açıldıysa (ör. editörde) yapılacak iş yok.
-        if (Application.isEditor || !Directory.Exists(klasor)) enabled = false;
+        if (Application.isEditor) { enabled = false; return; }
+        if (!Dalga.Baslat(uygulama, sunucu, acikAnahtar, Path.GetDirectoryName(Application.dataPath)))
+            Debug.LogWarning("Dalga: güncelleme kapalı: " + Dalga.DurumJson());
+        Application.quitting += Dalga.Kapat;
     }
 
     void Update()
     {
         if (Time.unscaledTime < sonraki) return;
         sonraki = Time.unscaledTime + 0.5f;
-        try
+        if (PaylasimBildirimi != null)
         {
-            string metin = File.ReadAllText(Path.Combine(klasor, "status.json"));
-            if (metin == sonMetin) return;
-            var d = JsonUtility.FromJson<Dosya>(metin);
-            sonMetin = metin;
-            Son = d.status;
-            PaylasimAcik = d.share;
-            if (!bildirildi && !string.IsNullOrEmpty(d.sharing_notice) && PaylasimBildirimi != null)
-            {
-                bildirildi = true;
-                PaylasimBildirimi.Invoke(d.sharing_notice);
-            }
-            DurumDegisti?.Invoke(Son);
+            string bilgi = Dalga.Bildirim();
+            if (bilgi != null) PaylasimBildirimi(bilgi);
         }
-        catch (IOException) { /* dosya henüz yok ya da o anda yazılıyor */ }
-        catch (ArgumentException) { /* yarım okundu; birazdan yeniden denenir */ }
+        string metin = Dalga.DurumJson();
+        if (metin == sonMetin) return;
+        sonMetin = metin;
+        Son = JsonUtility.FromJson<Durum>(metin);
+        DurumDegisti?.Invoke(Son);
     }
 
-    /// <summary>Yüklemeyi açar veya kapatır; bildirimi de görülmüş sayar.</summary>
-    public void PaylasimAyarla(bool acik)
-    {
-        PaylasimAcik = acik;
-        if (!Directory.Exists(klasor)) return;
-        string hedef = Path.Combine(klasor, "settings.json"), gecici = hedef + ".yeni";
-        File.WriteAllText(gecici, JsonUtility.ToJson(new Ayar { share = acik, notice_seen = true }));
-        if (File.Exists(hedef)) File.Replace(gecici, hedef, null); else File.Move(gecici, hedef);
-    }
+    /// <summary>Ayarlardaki paylaşım düğmesi: kapatınca yükleme hemen durur, güncellemeler yine gelir.</summary>
+    public void PaylasimAyarla(bool acik) { Dalga.Paylasim(acik); }
 
-    /// <summary>Hazır güncellemeyi hemen kurmak için oyunu kapatıp yeniden açar.</summary>
-    public void YenidenBaslat()
-    {
-        if (Directory.Exists(klasor)) File.WriteAllText(Path.Combine(klasor, "restart"), "");
-        Application.Quit();
-    }
+    /// <summary>"Şimdi güncelle" düğmesi: oyunu kapatır, güncellemeyi kurar ve yeniden açar.</summary>
+    public void YenidenBaslat() { if (Dalga.YenidenBaslat()) Application.Quit(); }
 }

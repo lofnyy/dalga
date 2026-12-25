@@ -1,4 +1,4 @@
-# Gerçek internet denemesi: takip sunucusu ve oyuncular ayrı makinelerde, ayrı ağlarda çalışır.
+# Gerçek internet denemesi: sunucu ve kullanıcılar ayrı makinelerde, ayrı ağlarda çalışır.
 name: internet
 on:
   workflow_dispatch:
@@ -16,6 +16,7 @@ defaults:
 env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
+  KISI: 5
 jobs:
   derle:
     strategy:
@@ -24,46 +25,38 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - run: cargo build --release --locked
+      - run: |
+          bash araclar/derle.sh ikili
+          cargo build --release --locked -p dalga --example deneme_programi
+          cp target/release/examples/deneme_programi ikili/ || cp target/release/examples/deneme_programi.exe ikili/
       - uses: actions/upload-artifact@v7
-        with:
-          name: bin-${{ runner.os }}
-          path: |
-            target/release/dalga
-            target/release/dalga.exe
-            target/release/dalga-server
+        with: { name: "ikili-${{ runner.os }}", path: ikili }
   sunucu:
     needs: derle
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { name: bin-Linux, path: bin }
-      - id: hazirla
-        run: bash deneme/sunucu.sh hazirla
+        with: { pattern: "ikili-*" }
+      - run: bash deneme/sunucu.sh hazirla
       - uses: actions/upload-artifact@v7
-        with: { name: kurulum, path: kurulum, include-hidden-files: true }
+        with: { name: kurulum, path: kurulum }
       - run: bash deneme/sunucu.sh izle
-  oyuncu:
+  kullanici:
     needs: derle
     strategy:
       fail-fast: false
       matrix:
-        ad: [linux-1, linux-2, windows-1, windows-2, linux-aktarma]
+        ad: [linux-1, linux-2, linux-3, windows-1, windows-2]
         include:
           - os: ubuntu-latest
           - { ad: windows-1, os: windows-latest }
           - { ad: windows-2, os: "${{ inputs.macos && 'macos-latest' || 'windows-latest' }}" }
-          - { ad: linux-aktarma, aktarma: "1" }
     name: ${{ matrix.ad }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { name: "bin-${{ runner.os }}", path: bin }
       - run: bash deneme/oyuncu.sh
-        env:
-          AD: ${{ matrix.ad }}
-          AKTARMA: ${{ matrix.aktarma }}
+        env: { AD: "${{ matrix.ad }}" }

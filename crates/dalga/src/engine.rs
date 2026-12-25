@@ -1,0 +1,481 @@
+//! Arka planda çalışan motor: yoklar, indirir, paylaşır ve yeni sürümü kurulmaya hazırlar.
+use crate::{
+    apply, download::{self, json, Job}, http::Http, net::{End, Net, Socket, Udp}, state::*, store::Store,
+    sync::{spawn, Bell, Mutex},
+};
+use anyhow::{bail, ensure, Context, Result};
+use dalga_core::{api::*, Manifest, Sha, SignedManifest};
+use std::{
+    collections::{HashMap, HashSet, VecDeque}, fs::{self, File}, net::{SocketAddr, ToSocketAddrs}, path::PathBuf,
+    sync::{atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}, Arc, OnceLock}, time::{Duration, Instant},
+};
+
+/// Aynı anda en çok bu kadar kişiden indirilir; bağlanma denemeleri bunun biraz üstüne çıkabilir.
+const MAX_OPEN: usize = 8;
+const MAX_LINKS: usize = 14;
+const SERVER_WORKERS: usize = 4;
+const SLOW_WINDOW: Duration = Duration::from_secs(60);
+
+/// Kullanıcılardan indirme, sunucudan yardım istemeyi gerektirecek kadar yavaş mı?
+fn is_slow(bytes: u64, secs: u64, left: u64) -> bool {
+    let rate = bytes / secs.max(1);
+    // Çok yavaş ya da orta hızda ama bu gidişle beş dakikadan uzun sürecek.
+    rate < 50 * 1024 || (rate < 512 * 1024 && left / rate > 300)
+}
+
+#[derive(PartialEq)]
+enum Fetch { Complete, Newer, Stopped }
+
+pub struct Engine {
+    pub i: Install,
+    pub id: String,
+    secret: String,
+    http: Http,
+    /// Çalışan programın kendisi; sürüm dosyası yoksa hangi sürüm olduğu bundan anlaşılır.
+    exe: PathBuf,
+    udp: Mutex<Option<Box<dyn Udp>>>,
+    store: Arc<Store>,
+    net: OnceLock<Arc<Net>>,
+    bell: Arc<Bell>,
+    ended: Bell,
+    stop: AtomicBool,
+    /// Beklemeden yeniden yokla.
+    check: AtomicBool,
+    latest: AtomicU64,
+    /// Tamamı elimizde olan en yeni sürüm ve varsa kurulmayı bekleyen.
+    have: AtomicU64,
+    ready: AtomicU64,
+    settings: Mutex<Settings>,
+    status: Mutex<Status>,
+    /// Güncelleme sunucusunun çözümlenmiş adresleri.
+    server: Mutex<Vec<SocketAddr>>,
+    job: Mutex<Option<Arc<Job>>>,
+    locks: Mutex<(Option<File>, Option<File>)>,
+}
+
+impl Engine {
+    pub fn start(i: Install, exe: PathBuf) -> Result<Arc<Self>> { Self::start_on(i, exe, None) }
+
+    pub fn start_on(i: Install, exe: PathBuf, udp: Option<Box<dyn Udp>>) -> Result<Arc<Self>> {
+        let secret = i.secret()?;
+        let e = Arc::new(Self {
+            id: peer_id(&secret).context("kimlik dosyası bozuk")?, http: Http::new(&i.cfg.server)?, secret, exe, udp: Mutex::new(udp),
+            store: Default::default(), net: OnceLock::new(), bell: Default::default(), ended: Default::default(),
+            stop: false.into(), check: false.into(), latest: 0.into(), have: 0.into(), ready: 0.into(),
+            settings: Mutex::new(i.settings()), status: Mutex::new(Status { durum: "kontrol", ..Default::default() }),
+            server: Default::default(), job: Default::default(), locks: Mutex::new((None, i.presence())), i,
+        });
+        let t = e.clone();
+        spawn("dalga-motor", move || {
+            // `run` çökse bile `stop` boşuna beklemesin.
+            struct Done(Arc<Engine>);
+            impl Drop for Done { fn drop(&mut self) { self.0.ended.ring() } }
+            let t = Done(t);
+            t.0.run();
+        });
+        Ok(e)
+    }
+
+    // ------------------------------------------------ programın çağırdıkları
+
+    pub fn status(&self) -> Status {
+        let mut s = self.status.lock().clone();
+        let set = self.settings.lock().clone();
+        s.paylasim = set.share;
+        if set.share && !set.notice_seen { s.bildirim = NOTICE.into() }
+        if let Some(j) = &*self.job.lock() {
+            let t = j.stats();
+            (s.inen, s.toplam, s.sunucudan, s.kullanicilardan) = (t.done, j.total, t.from_server, t.from_peers.values().sum());
+        }
+        if let Some(n) = self.net.get() { (s.bagli, s.gonderilen) = (n.open_links(), n.sent.load(Relaxed)) }
+        s
+    }
+
+    pub fn ready(&self) -> bool { self.ready.load(Relaxed) > 0 }
+
+    /// Paylaşım bildirimi; ilk çağrıda dolu döner. Paylaşım, bu metin alınmadan başlamaz.
+    pub fn notice(&self) -> Option<&'static str> {
+        let s = self.settings.lock().clone();
+        if !s.share || s.notice_seen { return None }
+        self.change(Settings { notice_seen: true, ..s });
+        Some(NOTICE)
+    }
+
+    pub fn set_share(&self, on: bool) {
+        let s = self.settings.lock().clone();
+        self.change(Settings { share: on, notice_seen: true, ..s });
+    }
+
+    /// Yükleme sınırı, KiB/sn; 0 sınırsız.
+    pub fn set_upload_limit(&self, kib: u64) {
+        let s = self.settings.lock().clone();
+        self.change(Settings { upload_kib: kib, ..s });
+    }
+
+    fn change(&self, s: Settings) {
+        let _ = self.i.save_settings(&s);
+        *self.settings.lock() = s;
+        self.obey();
+        self.check_now();
+    }
+
+    pub fn check_now(&self) {
+        self.check.store(true, Relaxed);
+        self.bell.ring();
+    }
+
+    /// Durdurur ve kilitleri bırakır. Dosyaya yazan iş bitene kadar, en çok iki saniye bekler.
+    pub fn stop(&self) {
+        if self.stop.swap(true, Relaxed) { return }
+        if let Some(j) = &*self.job.lock() { j.close() }
+        if let Some(n) = self.net.get() { n.close() }
+        self.bell.ring();
+        self.ended.wait(Duration::from_secs(2));
+        *self.locks.lock() = (None, None);
+    }
+
+    // ------------------------------------------------ motor
+
+    fn stopped(&self) -> bool { self.stop.load(Relaxed) }
+
+    /// Kullanıcının tercihini ağa uygular. Kapatınca süren yüklemeler o anda kesilir.
+    fn obey(&self) -> bool {
+        let s = self.settings.lock().clone();
+        let on = s.share && s.notice_seen;
+        if let Some(n) = self.net.get() {
+            n.kib_per_sec.store(s.upload_kib, Relaxed);
+            if on { n.share.store(!self.stopped(), Relaxed) } else if n.share.load(Relaxed) { n.stop_sharing() }
+        }
+        on
+    }
+
+    /// Süre dolana, `check_now` çağrılana ya da durana kadar bekler.
+    fn nap(&self, d: Duration) {
+        let end = Instant::now() + d;
+        while !self.stopped() && !self.check.swap(false, Relaxed) {
+            let now = Instant::now();
+            if now >= end { break }
+            self.bell.wait(end - now);
+        }
+    }
+
+    fn run(self: &Arc<Self>) {
+        while !self.stopped() && self.locks.lock().0.is_none() {
+            let got = self.i.manager();
+            if got.is_none() { self.nap(Duration::from_secs(10)) }
+            self.locks.lock().0 = got;
+        }
+        let mut wait = 10;
+        let mut step = |r: Result<u64>| match r {
+            Ok(n) => { wait = 10; n }
+            Err(e) => {
+                if !self.stopped() { self.fail(format!("{e:#}")) }
+                wait = (wait * 2).min(300);
+                wait
+            }
+        };
+        loop {
+            if self.stopped() { return }
+            match self.setup() {
+                Ok(true) => break,
+                Ok(false) => return,
+                e => { let n = step(e.map(|_| 0)); self.nap(Duration::from_secs(n)) }
+            }
+        }
+        let t = self.clone();
+        spawn("dalga-haber", move || t.news());
+        while !self.stopped() {
+            let n = step(self.round());
+            self.nap(Duration::from_secs(n));
+        }
+        let _ = self.checkin_within(Checkin { complete: self.have.load(Relaxed), leaving: true, ..Default::default() }, 1);
+    }
+
+    fn fail(&self, why: String) {
+        let mut s = self.status.lock();
+        s.hata = why;
+        if self.ready.load(Relaxed) == 0 { s.durum = "hata" }
+    }
+
+    /// Kurulu sürümü tanır ve ağı açar. `false`: bu program güncellenemez.
+    fn setup(&self) -> Result<bool> {
+        let _ = fs::remove_file(self.i.state.join(crate::host::HELPER));
+        if self.i.installed().is_none() && !self.recognize()? {
+            let mut s = self.status.lock();
+            (s.durum, s.hata) = ("kapali", "dalga.surum dosyası yok ya da başka bir anahtarla imzalanmış".into());
+            return Ok(false);
+        }
+        self.load();
+        let udp = match self.udp.lock().take() { Some(u) => u, None => Box::new(Socket::open().context("ağ açılamadı")?) };
+        let net = Net::new(udp, self.store.clone(), &self.id, self.bell.clone());
+        let _ = self.net.set(net.clone());
+        self.obey();
+        // Adresimizi önce güncelleme sunucusunun kendisine sorarız; başkasına gerek kalmayabilir.
+        net.set_stun(self.stun(&[]));
+        for _ in 0..6 {
+            if net.public().is_none() { self.bell.wait(Duration::from_millis(50)); }
+        }
+        Ok(true)
+    }
+
+    /// Kurulu ve hazır bekleyen sürümlerin parçalarını paylaşıma açar.
+    fn load(&self) {
+        let mut st = self.status.lock();
+        if let Some((s, m)) = self.i.installed() {
+            for f in &m.files { self.store.add_file(self.i.file(&f.path), &f.chunks) }
+            self.store.add_swarm(s.digest(), &m);
+            self.have.store(m.sequence, Relaxed);
+            st.surum = m.version;
+        }
+        if let Some((r, m)) = self.i.ready() {
+            let root = self.i.stage_dir(m.sequence).join("files");
+            for f in &m.files {
+                let staged = r.staged.iter().any(|s| s.path == f.path);
+                self.store.add_file(if staged { root.join(&f.path) } else { self.i.file(&f.path) }, &f.chunks);
+            }
+            self.store.add_swarm(r.signed.digest(), &m);
+            self.have.store(m.sequence, Relaxed);
+            self.ready.store(m.sequence, Relaxed);
+            (st.durum, st.yeni_surum, st.notlar, st.acil) = ("hazir", m.version, m.notes, m.critical);
+            let f = self.i.failure();
+            if f.seq == m.sequence && f.count > 0 { st.hata = format!("güncelleme kurulamadı: {}", f.error) }
+        }
+    }
+
+    /// Sürüm dosyası olmadan dağıtılmış program (ör. tek bir exe): sunucuya özetinden sorulur.
+    fn recognize(&self) -> Result<bool> {
+        if self.i.marker().exists() || self.exe.parent() != Some(&*self.i.dir) { return Ok(false) }
+        let path = format!("/v1/{}/find/{}", self.i.cfg.app, Sha::of_file(&self.exe)?);
+        let r = self.http.send("GET", &path, &[], b"", 64 << 20, Duration::from_secs(30))?;
+        if r.code == 404 { return Ok(false) }
+        let s: SignedManifest = json(r)?;
+        let m = s.verify(&self.i.cfg.public_key, &self.i.cfg.app)?;
+        let same = |f: &dalga_core::FileEntry| f.keep || Sha::of_file(&self.i.file(&f.path)).is_ok_and(|h| h == f.sha256);
+        if !m.files.iter().all(same) { return Ok(false) }
+        self.i.write_atomic(&self.i.marker(), &serde_json::to_vec(&s)?)?;
+        Ok(true)
+    }
+
+    /// Bir yoklama ve gerekiyorsa indirme. Sonraki yoklamaya kadar beklenecek saniyeyi döndürür.
+    fn round(&self) -> Result<u64> {
+        let have = self.have.load(Relaxed);
+        let r = self.checkin(Checkin { complete: have, ..Default::default() })?;
+        if r.latest > have {
+            self.download(r)?;
+            return Ok(0);
+        }
+        let mut s = self.status.lock();
+        if self.ready.load(Relaxed) == 0 { (s.durum, s.hata) = ("guncel", String::new()) }
+        Ok(r.next_secs.clamp(1, 3600))
+    }
+
+    fn post<T: serde::de::DeserializeOwned>(&self, what: &str, body: &impl serde::Serialize, idle: u64) -> Result<T> {
+        let h = [(H_SECRET, &*self.secret), ("content-type", "application/json")];
+        let path = format!("/v1/{}/{what}", self.i.cfg.app);
+        json(self.http.send("POST", &path, &h, &serde_json::to_vec(body)?, 4 << 20, Duration::from_secs(idle))?)
+    }
+
+    fn checkin(&self, req: Checkin) -> Result<CheckinReply> { self.checkin_within(req, 30) }
+
+    fn checkin_within(&self, mut req: Checkin, secs: u64) -> Result<CheckinReply> {
+        // Programın başka bir kopyasında değiştirilmiş olabilir.
+        *self.settings.lock() = self.i.settings();
+        req.sharing = self.obey();
+        // Ne paylaşan ne indiren kişinin adresi sunucuya da gitmez.
+        if (req.sharing || req.want > 0) && !req.leaving { req.addrs = self.addrs() }
+        let r: CheckinReply = self.post("checkin", &req, secs)?;
+        self.latest.store(r.latest, Relaxed);
+        if let Some(n) = self.net.get() {
+            n.set_stun(self.stun(&r.stun));
+            for c in &r.callers { n.punch(c.clone()) }
+        }
+        Ok(r)
+    }
+
+    fn stun(&self, more: &[String]) -> Vec<SocketAddr> {
+        let s = &self.i.cfg.server;
+        let host = s.split("://").last().unwrap_or("").split('/').next().unwrap_or("");
+        let with_port = format!("{host}:{}", if s.starts_with("https") { 443 } else { 80 });
+        let ours: Vec<_> = host.to_socket_addrs().or_else(|_| with_port.to_socket_addrs()).map(|a| a.collect()).unwrap_or_default();
+        *self.server.lock() = ours.clone();
+        ours.into_iter().chain(more.iter().filter_map(|s| s.to_socket_addrs().ok()).flatten()).filter(|a| a.is_ipv4()).take(6).collect()
+    }
+
+    /// Bize ulaşılabilecek adresler: önce internetten görünen, sonra yerel ağdaki.
+    fn addrs(&self) -> Vec<SocketAddr> {
+        let Some(net) = self.net.get() else { return vec![] };
+        let mut v: Vec<SocketAddr> = net.public().into_iter().collect();
+        // Belgelere ayrılmış iki adres: paket gitmez, yalnızca hangi ağdan çıkılacağı sorulur.
+        let any = ["192.0.2.1:9".parse().unwrap(), "[2001:db8::1]:9".parse().unwrap()];
+        for probe in any.into_iter().chain(self.server.lock().clone()) {
+            if let Some(ip) = net.local_ip(probe) {
+                let a = SocketAddr::new(ip, net.port());
+                if !v.contains(&a) { v.push(a) }
+            }
+        }
+        v.truncate(MAX_ADDRS);
+        v
+    }
+
+    fn manifest(&self, seq: u64) -> Result<(SignedManifest, Manifest)> {
+        let path = format!("/v1/{}/manifest/{seq}", self.i.cfg.app);
+        let s: SignedManifest = json(self.http.send("GET", &path, &[], b"", 64 << 20, Duration::from_secs(30))?)?;
+        let m = s.verify(&self.i.cfg.public_key, &self.i.cfg.app)?;
+        ensure!(m.sequence == seq, "sunucu yanlış sürümü gönderdi");
+        Ok((s, m))
+    }
+
+    fn download(&self, first: CheckinReply) -> Result<()> {
+        let net = self.net.get().context("ağ kapalı")?;
+        let (signed, m) = self.manifest(first.latest)?;
+        {
+            let mut s = self.status.lock();
+            (s.yeni_surum, s.notlar, s.acil) = (m.version.clone(), m.notes.clone(), m.critical);
+            (s.durum, s.hata) = ("iniyor", String::new());
+        }
+        let digest = signed.digest();
+        let job = Arc::new(download::prepare(&self.i, &m, digest, self.store.clone(), &self.stop)?);
+        *self.job.lock() = Some(job.clone());
+        net.begin(job.clone(), digest);
+        let end = self.fetch(first, &m, &job, net);
+        net.end();
+        job.close();
+        // İş biter ama sayılar arayüzde kalsın.
+        let last = self.status();
+        *self.job.lock() = None;
+        {
+            let mut s = self.status.lock();
+            (s.inen, s.toplam, s.sunucudan, s.kullanicilardan) = (last.inen, last.toplam, last.sunucudan, last.kullanicilardan);
+        }
+        if end? != Fetch::Complete { return Ok(()) }
+
+        let staged = apply::verify_staged(&self.i, &m, &job.staged).inspect_err(|_| {
+            let _ = fs::remove_dir_all(self.i.stage_dir(m.sequence));
+        })?;
+        // Yalnızca sürüm notu değişmiş olabilir; o zaman kuracak bir şey yoktur.
+        let same = staged.is_empty() && self.i.installed()
+            .is_some_and(|(_, o)| o.files.iter().all(|f| m.files.iter().any(|n| n.path == f.path)));
+        if self.stopped() { return Ok(()) }
+        if same {
+            self.i.write_atomic(&self.i.marker(), &serde_json::to_vec(&signed)?)?;
+            self.status.lock().surum = m.version.clone();
+        } else {
+            self.i.save("ready.json", &Ready { signed, staged })?;
+            self.ready.store(m.sequence, Relaxed);
+            self.status.lock().durum = "hazir";
+        }
+        self.have.store(m.sequence, Relaxed);
+        // Bitirdiğimizi hemen bildir ki sıradakiler bizden indirebilsin.
+        let _ = self.checkin(Checkin {
+            complete: m.sequence, received_seq: m.sequence, received: job.stats().from_peers, ..Default::default()
+        });
+        Ok(())
+    }
+
+    fn fetch(&self, first: CheckinReply, m: &Manifest, job: &Arc<Job>, net: &Net) -> Result<Fetch> {
+        let ticket = Arc::new(Mutex::new(None));
+        let mut workers = false;
+        // Bir süre (ya da hiç) denenmeyecek kişiler.
+        let mut rest: HashMap<String, Option<Instant>> = HashMap::new();
+        let mut tried = HashSet::new();
+        let mut opened = false;
+        let mut plan = Some(first);
+        let start = Instant::now();
+        let (mut asked, mut every) = (start, 0);
+        let mut told = net.public();
+        let mut samples = VecDeque::from([(start, 0u64)]);
+        loop {
+            if self.stopped() { return Ok(Fetch::Stopped) }
+            if job.finished() { return Ok(Fetch::Complete) }
+            for (id, why) in net.ended() {
+                let until = match why { End::Lost => 60, End::Busy => 15, End::Corrupt => u64::MAX };
+                rest.insert(id, Instant::now().checked_add(Duration::from_secs(until)));
+            }
+            rest.retain(|_, t| t.is_none_or(|t| t > Instant::now()));
+            if let Some(p) = plan.take() {
+                if p.latest > m.sequence { return Ok(Fetch::Newer) }
+                every = p.next_secs.clamp(1, 300);
+                *ticket.lock() = p.ticket;
+                if ticket.lock().is_some() && !std::mem::replace(&mut workers, true) {
+                    let (http, app) = (Arc::new(Http::new(&self.i.cfg.server)?), self.i.cfg.app.clone());
+                    for _ in 0..SERVER_WORKERS {
+                        let (j, h, a, t) = (job.clone(), http.clone(), app.clone(), ticket.clone());
+                        spawn("dalga-sunucu", move || download::origin(&j, &h, &a, &t));
+                    }
+                }
+                for p in p.peers {
+                    if p.id != self.id && !rest.contains_key(&p.id) && net.links().len() < MAX_LINKS {
+                        tried.insert(p.id.clone());
+                        net.connect(&p.id, p.addrs);
+                    }
+                }
+            }
+            self.bell.wait(Duration::from_millis(200));
+
+            let s = job.stats();
+            if let Some(e) = s.fatal { bail!(e) }
+            let (links, open) = (net.links(), net.open_links());
+            opened |= open > 0;
+            let fetched = s.from_server + s.from_peers.values().sum::<u64>();
+            self.status.lock().durum = if fetched == 0 && open == 0 && ticket.lock().is_none() { "bekliyor" } else { "iniyor" };
+
+            // Kaynak azaldıysa ya da adresimiz değiştiyse sıradaki yoklamayı bekleme.
+            let hungry = open < 3 && links.len() < MAX_OPEN && asked.elapsed().as_secs() >= (every / 3).max(3);
+            let moved = net.public() != told;
+            let forced = self.check.swap(false, Relaxed);
+            if asked.elapsed().as_secs() < every && !hungry && !moved && !forced { continue }
+            (asked, told) = (Instant::now(), net.public());
+            samples.push_back((asked, s.done));
+            while samples.get(1).is_some_and(|x| x.0.elapsed() >= SLOW_WINDOW) { samples.pop_front(); }
+            let (at, bytes) = samples[0];
+            let slow = at.elapsed() >= SLOW_WINDOW && is_slow(s.done - bytes, at.elapsed().as_secs(), job.total - s.done);
+            let shut_out = !tried.is_empty() && !opened && fetched == 0 && start.elapsed().as_secs() >= 20;
+            // Sunucuya ulaşılamasa bile bağlı olunan kişilerden indirmeye devam edilir.
+            plan = self.checkin(Checkin {
+                complete: self.have.load(Relaxed), partial: m.sequence,
+                partial_permille: (s.done as u128 * 1000 / job.total.max(1) as u128) as u32,
+                want: if open < MAX_OPEN { MAX_LINKS.saturating_sub(links.len()) as u32 } else { 0 },
+                known: links.into_iter().chain(rest.keys().cloned()).collect(),
+                struggling: slow || shut_out, received_seq: m.sequence, received: s.from_peers, ..Default::default()
+            }).ok();
+        }
+    }
+
+    /// Sunucunun haber vermesini bekler: yeni sürüm ya da bizden indirmek isteyen biri.
+    fn news(&self) {
+        let snooze = |ms: u64| {
+            let end = Instant::now() + Duration::from_millis(ms);
+            while !self.stopped() && Instant::now() < end { std::thread::sleep(Duration::from_millis(200.min(ms))) }
+        };
+        let mut wait = 5_000;
+        while !self.stopped() {
+            let latest = self.latest.load(Relaxed);
+            if latest == 0 { snooze(500); continue }
+            match self.post::<WaitReply>("wait", &Wait { latest }, 75) {
+                Ok(r) => {
+                    wait = 5_000;
+                    if let Some(n) = self.net.get() { for c in r.callers { n.punch(c) } }
+                    snooze(r.delay_ms.min(300_000));
+                    if r.latest != latest {
+                        self.latest.store(r.latest, Relaxed);
+                        self.check_now();
+                    }
+                }
+                Err(_) => { snooze(wait); wait = (wait * 2).min(300_000) }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn yavaslik() {
+        use super::is_slow;
+        const MB: u64 = 1 << 20;
+        assert!(is_slow(0, 60, MB)); // hiç akmıyor
+        assert!(is_slow(6 * MB, 60, 10_000 * MB)); // 100 KB/sn ile 10 GB
+        assert!(!is_slow(6 * MB, 60, 20 * MB)); // 100 KB/sn ama az kaldı
+        assert!(!is_slow(300 * MB, 60, 10_000 * MB)); // 5 MB/sn
+    }
+}
