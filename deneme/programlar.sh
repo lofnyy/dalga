@@ -37,20 +37,28 @@ if var cl || var gcc || var cc; then
   done
 fi
 if var dotnet; then
-  diller+=(cs); mkdir cs; cp "$P"/{Program.cs,program.csproj} "$E/csharp/Dalga.cs" cs/
-  TargetFramework=net$(dotnet --version | cut -d. -f1).0 dotnet build cs -c Release -o csbin --nologo -v q > cs.txt || { cat cs.txt; exit 1; }
-  for v in 1 2; do hazirla cs $v; cp -r csbin/. cs$v/; done
+  # Program .NET'i Mac'te yalnızca standart yerinde arar.
+  [ "$(uname)" != Darwin ] || export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}"
+  export TargetFramework=net$(dotnet --version | cut -d. -f1).0
+  cs() { # ad, dotnet komutu, ek seçenekler
+    diller+=($1); mkdir $1; cp "$P"/{Program.cs,program.csproj} "$E/csharp/Dalga.cs" $1/
+    dotnet $2 $1 -c Release -o $1bin --nologo -v q ${3:-} > cs.txt || { cat cs.txt; exit 1; }
+    for v in 1 2; do hazirla $1 $v; cp -r $1bin/. $1$v/; done
+  }
+  cs cs build
+  # Kullanıcıda .NET gerekmez: her şey tek bir programın içindedir. Çalışma paketini indirdiği için yalnızca GitHub'da.
+  [ -z "${CI:-}" ] || cs cstek publish "--use-current-runtime --self-contained -p:PublishSingleFile=true"
 fi
 if var pyinstaller; then
   # Kullanıcıda Python gerekmez: her şey tek bir programın içindedir.
   diller+=(tek); mkdir tek; cp "$P/program.py" "$E/python/dalga.py" "$ikili/$K" tek/
   (cd tek && pyinstaller --onefile --noconsole --log-level ERROR --add-binary "$K:." program.py)
-  for v in 1 2; do hazirla tek $v; rm "tek$v/$K"; cp tek/dist/program* tek$v/; done
+  for v in 1 2; do hazirla tek $v; rm "tek$v/$K"; cp "tek/dist/program$X" tek$v/; done
 fi
 for d in python node c cs pyinstaller; do [[ $d == pyinstaller ]] && var pyinstaller || [[ " ${diller[*]} " == *" $d "* ]] || echo "atlandı: $d"; done
 
 yayinla() { for d in "${diller[@]}"; do
-  c=(); case $d in c|cs|tek) c=(--calistirilabilir program$X);; esac
+  c=(); case $d in c|cs|cstek|tek) c=(--calistirilabilir program$X);; esac
   "$Y" yayinla $d$1 --uygulama $d --surum $1.0 --anahtar k.secret ${c[@]+"${c[@]}"} > yayin.txt || { cat yayin.txt; exit 1; }
 done; }
 yayinla 1
@@ -64,7 +72,7 @@ done
 sleep 1.5; yayinla 2
 basla=$SECONDS; hata=0
 beklenen=$'surum 1 calisiyor 1 bildirim 1\nyeniden baslat\nsurum 2 calisiyor 1 bildirim 0'
-gunluk() { tr -d '\r' < "k_$1/log.txt" 2> /dev/null; }
+gunluk() { [ ! -f "k_$1/log.txt" ] || tr -d '\r' < "k_$1/log.txt"; }
 for d in "${diller[@]}"; do
   while [ "$(gunluk $d)" != "$beklenen" ] && [ $((SECONDS - basla)) -lt 40 ]; do sleep 0.2; done
 done

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-label="Güncellemenin yayılması">
+<title>1: sunucu ilk gruba verir. 2: ilk grup paylaşır. 3: herkes birbirinden alır.</title>
+<rect width="1200" height="300" rx="18" fill="#0b1c2c"/>
+<path d="M400 36V264M800 36V264" stroke="#1f3d55" stroke-width="2"/>
+<g fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M76.6 149.4L141.9 101.9" stroke="#ffc55c"/><path d="M80.0 160.0L154.0 160.0" stroke="#ffc55c"/><path d="M76.6 170.6L141.9 218.1" stroke="#ffc55c"/></g>
+<circle cx="150" cy="96" r="7.5" fill="#ffc55c"/>
+<circle cx="164" cy="160" r="7.5" fill="#ffc55c"/>
+<circle cx="150" cy="224" r="7.5" fill="#ffc55c"/>
+<circle cx="212" cy="66" r="7.5" fill="#1f3d55"/>
+<circle cx="226" cy="128" r="7.5" fill="#1f3d55"/>
+<circle cx="228" cy="192" r="7.5" fill="#1f3d55"/>
+<circle cx="212" cy="252" r="7.5" fill="#1f3d55"/>
+<circle cx="278" cy="92" r="7.5" fill="#1f3d55"/>
+<circle cx="290" cy="160" r="7.5" fill="#1f3d55"/>
+<circle cx="278" cy="226" r="7.5" fill="#1f3d55"/>
+<circle cx="336" cy="62" r="7.5" fill="#1f3d55"/>
+<circle cx="346" cy="126" r="7.5" fill="#1f3d55"/>
+<circle cx="346" cy="194" r="7.5" fill="#1f3d55"/>
+<circle cx="334" cy="256" r="7.5" fill="#1f3d55"/>
+<rect x="48" y="146" width="28" height="28" rx="6.5" fill="#ffc55c"/><path d="M54.5 155.5h15M54.5 164.5h15" stroke="#0b1c2c" stroke-width="2.6" stroke-linecap="round"/>
+<text x="30" y="66" font-family="Segoe UI,system-ui,-apple-system,Roboto,Helvetica Neue,sans-serif" font-size="40" font-weight="600" fill="#f2f7fa">1</text>
+<g fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M559.0 91.6L603.0 70.4" stroke="#2b8f8d"/><path d="M559.2 99.9L616.8 124.1" stroke="#2b8f8d"/><path d="M572.9 155.4L617.1 132.6" stroke="#2b8f8d"/><path d="M572.9 164.5L619.1 187.5" stroke="#2b8f8d"/><path d="M559.3 220.2L618.7 195.8" stroke="#2b8f8d"/><path d="M559.1 228.1L602.9 247.9" stroke="#2b8f8d"/><path d="M574.0 160.0L680.0 160.0" stroke="#2b8f8d"/></g>
+<circle cx="550" cy="96" r="7.5" fill="#ffc55c"/>
+<circle cx="564" cy="160" r="7.5" fill="#ffc55c"/>
+<circle cx="550" cy="224" r="7.5" fill="#ffc55c"/>
+<circle cx="612" cy="66" r="7.5" fill="#4fe0c8"/>
+<circle cx="626" cy="128" r="7.5" fill="#4fe0c8"/>
+<circle cx="628" cy="192" r="7.5" fill="#4fe0c8"/>
+<circle cx="612" cy="252" r="7.5" fill="#4fe0c8"/>
+<circle cx="678" cy="92" r="7.5" fill="#1f3d55"/>
+<circle cx="690" cy="160" r="7.5" fill="#4fe0c8"/>
+<circle cx="678" cy="226" r="7.5" fill="#1f3d55"/>
+<circle cx="736" cy="62" r="7.5" fill="#1f3d55"/>
+<circle cx="746" cy="126" r="7.5" fill="#1f3d55"/>
+<circle cx="746" cy="194" r="7.5" fill="#1f3d55"/>
+<circle cx="734" cy="256" r="7.5" fill="#1f3d55"/>
+<rect x="448" y="146" width="28" height="28" rx="6.5" fill="#5b7489"/><path d="M454.5 155.5h15M454.5 164.5h15" stroke="#0b1c2c" stroke-width="2.6" stroke-linecap="round"/>
+<text x="430" y="66" font-family="Segoe UI,system-ui,-apple-system,Roboto,Helvetica Neue,sans-serif" font-size="40" font-weight="600" fill="#f2f7fa">2</text>
+<g fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M959.0 91.6L1003.0 70.4" stroke="#2b8f8d"/><path d="M959.2 99.9L1016.8 124.1" stroke="#2b8f8d"/><path d="M972.9 164.5L1019.1 187.5" stroke="#2b8f8d"/><path d="M959.3 220.2L1018.7 195.8" stroke="#2b8f8d"/><path d="M959.1 228.1L1002.9 247.9" stroke="#2b8f8d"/><path d="M1021.3 69.7L1068.7 88.3" stroke="#2b8f8d"/><path d="M1034.2 122.3L1069.8 97.7" stroke="#2b8f8d"/><path d="M1034.9 132.5L1081.1 155.5" stroke="#2b8f8d"/><path d="M1036.9 187.4L1081.1 164.6" stroke="#2b8f8d"/><path d="M1021.3 248.3L1068.7 229.7" stroke="#2b8f8d"/><path d="M1088.2 169.8L1079.8 216.2" stroke="#2b8f8d"/><path d="M1086.9 87.4L1127.1 66.6" stroke="#2b8f8d"/><path d="M1086.9 96.5L1137.1 121.5" stroke="#2b8f8d"/><path d="M1098.5 154.8L1137.5 131.2" stroke="#2b8f8d"/><path d="M1098.5 165.2L1137.5 188.8" stroke="#2b8f8d"/><path d="M1087.0 221.7L1137.0 198.3" stroke="#2b8f8d"/><path d="M1086.8 230.7L1125.2 251.3" stroke="#2b8f8d"/><path d="M1137.5 71.9L1144.5 116.1" stroke="#2b8f8d"/><path d="M1144.1 203.8L1135.9 246.2" stroke="#2b8f8d"/><path d="M972.9 155.4L1017.1 132.6" stroke="#2b8f8d"/></g>
+<circle cx="950" cy="96" r="7.5" fill="#ffc55c"/>
+<circle cx="964" cy="160" r="7.5" fill="#ffc55c"/>
+<circle cx="950" cy="224" r="7.5" fill="#ffc55c"/>
+<circle cx="1012" cy="66" r="7.5" fill="#4fe0c8"/>
+<circle cx="1026" cy="128" r="7.5" fill="#4fe0c8"/>
+<circle cx="1028" cy="192" r="7.5" fill="#4fe0c8"/>
+<circle cx="1012" cy="252" r="7.5" fill="#4fe0c8"/>
+<circle cx="1078" cy="92" r="7.5" fill="#4fe0c8"/>
+<circle cx="1090" cy="160" r="7.5" fill="#4fe0c8"/>
+<circle cx="1078" cy="226" r="7.5" fill="#4fe0c8"/>
+<circle cx="1136" cy="62" r="7.5" fill="#4fe0c8"/>
+<circle cx="1146" cy="126" r="7.5" fill="#4fe0c8"/>
+<circle cx="1146" cy="194" r="7.5" fill="#4fe0c8"/>
+<circle cx="1134" cy="256" r="7.5" fill="#4fe0c8"/>
+<rect x="848" y="146" width="28" height="28" rx="6.5" fill="#5b7489"/><path d="M854.5 155.5h15M854.5 164.5h15" stroke="#0b1c2c" stroke-width="2.6" stroke-linecap="round"/>
+<text x="830" y="66" font-family="Segoe UI,system-ui,-apple-system,Roboto,Helvetica Neue,sans-serif" font-size="40" font-weight="600" fill="#f2f7fa">3</text>
+</svg>

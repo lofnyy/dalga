@@ -65,10 +65,7 @@ jobs:
         with: { pattern: "ikili-*" }
       - run: |
           surum=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-          bash araclar/paketle.sh "$surum" . paket
-          # Bu sürümün CHANGELOG.md'deki bölümü yayının açıklaması olur.
-          awk -v s="## $surum" 'index($0, "## ") == 1 { yaz = index($0, s) == 1; next } yaz' CHANGELOG.md > notlar.md
-          [ -s notlar.md ] || { echo "HATA: CHANGELOG.md içinde $surum bölümü yok"; exit 1; }
+          bash araclar/paketle.sh "$surum" . paket notlar.md
           echo "$surum" > surum.txt; cat notlar.md
       - uses: actions/upload-artifact@v7
         with:
