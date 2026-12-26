@@ -18,6 +18,7 @@ First public release. Dalga is an updater that you embed in your own program; yo
 
 ### Known limitations
 
+- Function names, commands and program messages are in Turkish; the guides explain the names in English.
 - Unity has been tested by hand, on Windows only. The Electron file is ready but untested. On macOS, `.app` bundles are untested. Mobile and console platforms are not supported.
 - There is no relay server. Two users who are both on mobile networks can't connect to each other; they download from other users or from the server.
 - The files are not code-signed. On Windows, some antivirus programs may flag `rundll32.exe`, which is used during installation. macOS may block the downloaded `dalga-yayinci` when you first open it; `xattr -d com.apple.quarantine dalga-yayinci` unblocks it.
