@@ -48,8 +48,8 @@ dalga-yayinci anahtar
 It prints a public key, which goes into your program's code, and writes `dalga.secret`, the file that signs your updates. Back up
 `dalga.secret` and never share it.
 
-**3. Add Dalga to your program.** Put `dalga.dll` and the file for your language next to your program, and start Dalga before
-anything else. In Python:
+**3. Add Dalga to your program.** Put the library (`dalga.dll`, `libdalga.so` or `libdalga.dylib`) and the file for your
+language next to your program, and start Dalga before anything else. In Python:
 
 ```python
 import dalga
@@ -64,7 +64,8 @@ if dalga.bildirim():                 # returns a text once per installation
 ```
 
 Updates download in the background and are installed when the program closes. For an *Update now* button, call
-`dalga.yeniden_baslat()` (restart). The guide has a ready-made [sharing notice](docs/integration.md#sharing-notice).
+`dalga.yeniden_baslat()` (restart) and close your program as usual; it reopens as the new version. The guide has a ready-made
+[sharing notice](docs/integration.md#sharing-notice).
 
 **4. Publish a version.** Point the tool at the folder you give to your users. For the next version, only the number changes:
 
@@ -104,8 +105,8 @@ No server yet? [Try everything on your own computer](docs/publishing.md#try-it-o
 ## Sharing and privacy
 
 Sharing is on by default. It uses the user's internet connection, and users who connect to each other can see each other's IP
-address. Dalga therefore sends nothing to anyone until your program has fetched the sharing notice with `bildirim`. Users can turn
-sharing off at any time and still receive updates. Dalga doesn't collect names, e-mail addresses or usage data; the guide lists
+address. Dalga therefore uploads no files to other users until your program has fetched the sharing notice with `bildirim`. Users
+can turn sharing off at any time and still receive updates. Dalga doesn't collect names, e-mail addresses or usage data; the guide lists
 [what is stored where](docs/how-it-works.md#privacy).
 
 ## Tested on

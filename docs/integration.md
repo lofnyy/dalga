@@ -9,7 +9,7 @@ The steps are the same in every language. Function names are Turkish; the [funct
 2. **Call `baslat` (start) first,** before your program opens any of its own files. If a new version is waiting to be installed,
    Dalga installs it and reopens the program.
 3. **Tell the user about sharing** when `bildirim` (notice) returns a text; see [Sharing notice](#sharing-notice). Until your program
-   has fetched this text, Dalga sends nothing to other users.
+   has fetched this text, Dalga uploads no files to other users.
 4. **Add a sharing switch to your settings** and connect it to `paylasim` (sharing). Users who turn it off still receive updates.
 
 That is all you need. Updates download in the background and are installed when the program closes. You can also offer an *Update
