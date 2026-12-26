@@ -1,14 +1,15 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/dalga", "crates/yayinci"]
+members = ["crates/core", "crates/swarmpatch", "crates/cli"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/lofnyy/swarmpatch"
 
 [workspace.dependencies]
-dalga-core = { path = "crates/core" }
+swarmpatch-core = { path = "crates/core" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -16,19 +17,19 @@ hex = "0.4"
 ed25519-dalek = { version = "3", default-features = false, features = ["alloc"] }
 
 [profile.release]
-# "s" kütüphaneyi 50 KB büyütüyor; ölçülebilir bir hız farkı yok.
+# "s" makes the library 50 KB larger without a measurable gain in speed.
 opt-level = "z"
 lto = "fat"
 codegen-units = 1
 strip = true
-# Boyuttan çok hızın önemli olduğu yerler.
+# Where speed matters more than size.
 [profile.release.package.sha2]
 opt-level = 3
 [profile.release.package.fastcdc]
 opt-level = 3
 [profile.release.package.libsqlite3-sys]
 opt-level = 3
-# Testler büyük dosya parçalıyor; bu ikisi optimize edilmezse çok yavaş kalır.
+# The tests split large files; without optimizing these two they would be very slow.
 [profile.dev.package.fastcdc]
 opt-level = 3
 [profile.dev.package.sha2]

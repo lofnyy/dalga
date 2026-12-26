@@ -1,9 +1,9 @@
-# Ed25519'un AVX2 için ayrıca yazılmış hâli gömülen kütüphaneyi 45 KB büyütüyor. Güncelleme
-# başına tek imza doğrulandığı için hızının önemi yok.
+# The separate AVX2 version of Ed25519 makes the embedded library 45 KB larger. Its speed doesn't
+# matter, because only one signature is verified per update.
 [target.'cfg(all())']
 rustflags = ["--cfg", 'curve25519_dalek_backend="serial"']
 
-# Visual C++ paketi her kullanıcıda kurulu değildir; gereken kısmı içeri alınır. Windows 10'dan
-# beri Windows'un kendisinde bulunan C kütüphanesi (UCRT) ise dışarıda kalır, yer kaplamaz.
+# Not every user has the Visual C++ package, so the part that we need is linked in. The C library
+# (UCRT) has been part of Windows since Windows 10; it stays outside and takes up no space.
 [target.'cfg(all(windows, target_env = "msvc"))']
 rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/NODEFAULTLIB:libucrt.lib", "-C", "link-arg=/DEFAULTLIB:ucrt.lib"]

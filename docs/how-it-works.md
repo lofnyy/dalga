@@ -13,7 +13,7 @@ sharing. When you publish a new version, running programs hear about it within s
 2. **Spreading.** Everyone else gets chunks from the first wave and then from each other. Users who are still downloading already share
    the chunks they have.
 3. **Nobody is left behind.** The server also opens to users whose download from others is slow or who can't connect to anyone. If you
-   publish with `--acil` (urgent), everyone can download from the server right away.
+   publish with `--critical`, everyone can download from the server right away.
 
 You can change the percentage, the minimum number of users, the weight of sharing and the waiting times with the
 [server options](publishing.md#server-options).
@@ -26,8 +26,8 @@ again.
 
 ## How do users find each other?
 
-The program asks STUN servers which address it has on the internet and reports that address to the Dalga server. Two users who want to
-connect send each other small packets at the same moment, which opens a path through their home routers; nobody has to set up port
+The program asks STUN servers which address it has on the internet and reports that address to the SwarmPatch server. Two users who want
+to connect send each other small packets at the same moment, which opens a path through their home routers; nobody has to set up port
 forwarding. Computers in the same home connect over the local network, and their local addresses are not given to anyone outside.
 
 Some pairs can't connect, for example when both users are on mobile networks. They download from other users or from the server
@@ -37,10 +37,10 @@ instead. There is no relay server.
 
 The sender constantly measures the delay that builds up on its connection. As the extra delay approaches 30 milliseconds, it slows
 down; when the connection clears, it speeds up again. Uploads can therefore continue during a game or a video call. The speed is also
-capped at 1024 KiB/s, which you can change with `yukleme_siniri` (upload limit).
+capped at 1024 KiB/s, which you can change with `set_upload_limit`.
 
 In a simulated network, six users downloaded over a 40 Mbit/s connection at the same time, and the extra delay stayed at around 35
-milliseconds ([`ag.rs`](../crates/dalga/tests/ag.rs)).
+milliseconds ([`network.rs`](../crates/swarmpatch/tests/network.rs)).
 
 ## Trust
 
@@ -53,8 +53,8 @@ secret key (only you have it)
 
 - The public key inside your program proves that the manifest, the list of files in a version, comes from you. Neither the server nor
   other users can change it.
-- A chunk whose SHA-256 doesn't match the manifest is discarded, whether it came from a user or from the server. Dalga disconnects from
-  a user who sends corrupt data.
+- A chunk whose SHA-256 doesn't match the manifest is discarded, whether it came from a user or from the server. SwarmPatch
+  disconnects from a user who sends corrupt data.
 - Before an update is installed, every downloaded file is read back from disk and checked once more.
 - The manifest of an older version is rejected if someone sends it again.
 
@@ -62,7 +62,7 @@ Data sent between users is not encrypted; it consists of the program files that 
 
 ## Installation
 
-The new version is prepared in the `.dalga` folder while the program runs. The files are replaced when the program closes.
+The new version is prepared in the `.swarmpatch` folder while the program runs. The files are replaced when the program closes.
 
 - **Windows** doesn't allow files that are in use to be overwritten. The library therefore runs a copy of itself with `rundll32.exe`,
   which is part of Windows. The copy waits for the program to close, replaces the files and, if asked to, reopens the program.
@@ -71,26 +71,27 @@ The new version is prepared in the `.dalga` folder while the program runs. The f
 Every step is written to a journal. Even after a power cut, the next start finds either the complete old version or the complete new
 one. The tests check this by interrupting an installation at every single step.
 
-If an update has to overwrite a file that was changed by hand, the changed file is kept in `.dalga/degisen` (up to 64 MB per file).
+If an update has to overwrite a file that was changed by hand, the changed file is kept in `.swarmpatch/changed` (up to 64 MB per
+file).
 
 ## Privacy
 
 | Where? | What is stored? |
 |---|---|
-| On the user's computer | The `.dalga` folder: a randomly generated ID, the sharing preference and the version being downloaded |
+| On the user's computer | The `.swarmpatch` folder: a randomly generated ID, the sharing preference and the version being downloaded |
 | On your server | A hash of the ID, its version, how long the program has been open, how many bytes it downloaded from which other ID, and its internet and local network addresses. Addresses are deleted one day after the last contact at the latest, user records after 90 days; the byte counts are kept. |
 | With other users | Users who share or download can see the IP addresses of the users they connect to |
 | With STUN servers | To learn its internet address, the program sends a small request to Cloudflare and Google; with `--stun`, you can use your own server instead |
 
-Dalga doesn't collect names, e-mail addresses or usage data. Whoever distributes the program is responsible for showing the sharing
-notice and for complying with local privacy law, such as the GDPR.
+SwarmPatch doesn't collect names, e-mail addresses or usage data. Whoever distributes the program is responsible for showing the
+sharing notice and for complying with local privacy law, such as the GDPR.
 
 ## Source code
 
 | Folder | Contents |
 |---|---|
-| `crates/dalga` | The library that programs embed: `net` (transport between users), `download`, `apply` (installation), `engine` (decisions), `capi` and `node` (interfaces for other languages) |
-| `crates/yayinci` | `dalga-yayinci`: publishing, the server and the selection of the first wave (`db`) |
+| `crates/swarmpatch` | The library that programs embed: `net` (transport between users), `download`, `apply` (installation), `engine` (decisions), `capi` and `node` (interfaces for other languages) |
+| `crates/cli` | `swarmpatch-cli`: publishing, the server and the selection of the first wave (`db`) |
 | `crates/core` | What both have in common: the signed manifest, SHA-256 and messages |
-| `entegrasyon` | The files for each language |
-| `deneme`, `araclar` | Tests with real programs; scripts for building and packaging |
+| `bindings` | The files for each language |
+| `e2e`, `tools` | Tests with real programs; scripts for building, packaging and releasing |

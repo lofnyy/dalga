@@ -1,4 +1,4 @@
-//! STUN'un (RFC 5389) bize gereken tek kısmı: "internetten hangi adresle görünüyorum?"
+//! The only part of STUN (RFC 5389) that we need: "which address do I have on the internet?"
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 const COOKIE: [u8; 4] = [0x21, 0x12, 0xA4, 0x42];
@@ -15,7 +15,7 @@ pub fn is_stun(p: &[u8]) -> bool {
     p.len() >= 20 && p[0] & 0xC0 == 0 && p[4..8] == COOKIE
 }
 
-/// Yayıncının sunucusu bir isteğe bununla yanıt verir.
+/// The publisher's server answers a request with this.
 pub fn answer(p: &[u8], from: SocketAddr) -> Option<Vec<u8>> {
     if !is_stun(p) || p[..2] != [0, 1] { return None }
     let from = SocketAddr::new(from.ip().to_canonical(), from.port());
@@ -34,7 +34,7 @@ pub fn parse(p: &[u8], id: &[u8; 12]) -> Option<SocketAddr> {
     while let Some(h) = p.get(at..at + 4) {
         let (kind, len) = (u16::from_be_bytes([h[0], h[1]]), u16::from_be_bytes([h[2], h[3]]) as usize);
         let v = p.get(at + 4..at + 4 + len)?;
-        // Eski sunucular adresi XOR'suz (1) gönderir.
+        // Old servers send the address without XOR (1).
         if (kind == 0x20 || kind == 1) && len >= 8 {
             let mask: &[u8] = if kind == 0x20 { &p[4..20] } else { &[0; 16] };
             let port = u16::from_be_bytes([v[2] ^ mask[0], v[3] ^ mask[1]]);
@@ -55,7 +55,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gidis_donus() {
+    fn round_trip() {
         let id = [9; 12];
         for a in ["203.0.113.7:51234", "[2001:db8::5]:443"] {
             let a: SocketAddr = a.parse().unwrap();
@@ -64,13 +64,13 @@ mod tests {
         assert_eq!(parse(&answer(&request(&id), "1.2.3.4:5".parse().unwrap()).unwrap(), &[8; 12]), None);
     }
 
-    /// RFC 5769 bölüm 2.2'deki hazır örnek yanıt.
+    /// The sample response in RFC 5769, section 2.2.
     #[test]
-    fn standart_ornek() {
+    fn standard_example() {
         let p = hex::decode("0101003c2112a442b7e7a701bc34d686fa87dfae8022000b7465737420766563746f7220002000080001a147e112a643\
 000800142b91f599fd9e90c38c7489f92af9ba53f06be7d780280004c07d4c96").unwrap();
         let id: [u8; 12] = p[8..20].try_into().unwrap();
         assert_eq!(parse(&p, &id), Some("192.0.2.1:32853".parse().unwrap()));
-        for n in 0..p.len() { parse(&p[..n], &id); } // kesik paket çökertmesin
+        for n in 0..p.len() { parse(&p[..n], &id); } // a truncated packet must not crash it
     }
 }

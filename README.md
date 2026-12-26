@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="Dalga: peer-to-peer updates, built into your app" width="100%">
+  <img src="docs/images/banner.svg" alt="SwarmPatch: peer-to-peer updates, built into your app" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/lofnyy/dalga/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/lofnyy/dalga?label=release&color=2b8f8d"></a>
-  <a href="https://github.com/lofnyy/dalga/actions/workflows/test.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/lofnyy/dalga/test.yml?branch=main&event=push&label=tests"></a>
+  <a href="https://github.com/lofnyy/swarmpatch/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/lofnyy/swarmpatch?label=release&color=2b8f8d"></a>
+  <a href="https://github.com/lofnyy/swarmpatch/actions/workflows/test.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/lofnyy/swarmpatch/test.yml?branch=main&event=push&label=tests"></a>
   <img alt="Windows, Linux and macOS" src="https://img.shields.io/badge/Windows_%7C_Linux_%7C_macOS-1f3d55">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1f3d55"></a>
 </p>
@@ -14,13 +14,13 @@
   <a href="docs/integration.md">Integration guide</a> ·
   <a href="docs/publishing.md">Publishing and hosting</a> ·
   <a href="docs/how-it-works.md">How it works</a> ·
-  <a href="https://github.com/lofnyy/dalga/releases/latest">Download</a>
+  <a href="https://github.com/lofnyy/swarmpatch/releases/latest">Download</a>
 </p>
 
-Dalga is an updater that you **embed in your own program**. Only a small first wave of users downloads a new version from your
-server; everyone else gets it from other users, the way a torrent works. (*Dalga* is Turkish for *wave*.)
+SwarmPatch is an updater that you **embed in your own program**. Only a small first wave of users downloads a new version from your
+server; everyone else gets it from other users, the way a torrent works.
 
-- **Nothing for your users to install.** One small library ships with your program: on Windows, a 774 KB `dalga.dll`.
+- **Nothing for your users to install.** One small library ships with your program: on Windows, a 774 KB `swarmpatch.dll`.
 - **Works with your language.** Ready-to-use files for Python, C#, Unity, Node.js, C, C++ and Rust. Any other language that can call
   C functions works too.
 - **Every chunk is verified.** Data that doesn't match the SHA-256 in your signed manifest is never written to disk.
@@ -31,52 +31,48 @@ server; everyone else gets it from other users, the way a torrent works. (*Dalga
 
 ## Quick start
 
-> [!NOTE]
-> Function and command names are Turkish. The comments below explain them, and the guides list them all:
-> [functions](docs/integration.md#functions), [commands](docs/publishing.md#commands).
-
-**1. Download Dalga.** Get `dalga-<version>.zip` from [Releases](https://github.com/lofnyy/dalga/releases/latest). It contains the
-library, the language files and `dalga-yayinci`, the command-line tool for publishing. The tool is only for you; your users never
-need it.
+**1. Download SwarmPatch.** Get `swarmpatch-<version>.zip` from [Releases](https://github.com/lofnyy/swarmpatch/releases/latest). It
+contains the library, the language files and `swarmpatch-cli`, the command-line tool for publishing. The tool is only for you; your
+users never need it.
 
 **2. Create your signing key.** You do this once:
 
 ```
-dalga-yayinci anahtar
+swarmpatch-cli keygen
 ```
 
-It prints a public key, which goes into your program's code, and writes `dalga.secret`, the file that signs your updates. Back up
-`dalga.secret` and never share it.
+It prints a public key, which goes into your program's code, and writes `swarmpatch.secret`, the file that signs your updates. Back up
+`swarmpatch.secret` and never share it.
 
-**3. Add Dalga to your program.** Put the library (`dalga.dll`, `libdalga.so` or `libdalga.dylib`) and the file for your
-language next to your program, and start Dalga before anything else. In Python:
+**3. Add SwarmPatch to your program.** Put the library (`swarmpatch.dll`, `libswarmpatch.so` or `libswarmpatch.dylib`) and the file for
+your language next to your program, and start SwarmPatch before anything else. In Python:
 
 ```python
-import dalga
+import swarmpatch
 
-dalga.baslat(                        # start the updater
+swarmpatch.start(
     "my-app",                        # your app's name
     "https://updates.example.com",   # your update server
     "PUBLIC_KEY",                    # the key from step 2
 )
-if dalga.bildirim():                 # returns a text once per installation
-    show(SHARING_NOTICE)             # tell the user that updates are shared
+text = swarmpatch.notice()           # returned once per installation
+if text:
+    show(text)                       # tells the user that updates are shared
 ```
 
 Updates download in the background and are installed when the program closes. For an *Update now* button, call
-`dalga.yeniden_baslat()` (restart) and close your program as usual; it reopens as the new version. The guide has a ready-made
-[sharing notice](docs/integration.md#sharing-notice).
+`swarmpatch.restart()` and close your program as usual; it reopens as the new version.
 
 **4. Publish a version.** Point the tool at the folder you give to your users. For the next version, only the number changes:
 
 ```
-dalga-yayinci yayinla ./build --uygulama my-app --surum 1.0.0
+swarmpatch-cli publish ./build --app my-app --version 1.0.0
 ```
 
 **5. Start the server** next to the `data` folder that step 4 created:
 
 ```
-dalga-yayinci sunucu
+swarmpatch-cli serve
 ```
 
 No server yet? [Try everything on your own computer](docs/publishing.md#try-it-on-your-own-computer) first.
@@ -85,12 +81,12 @@ No server yet? [Try everything on your own computer](docs/publishing.md#try-it-o
 
 | | File to add | Guide |
 |---|---|---|
-| **Python** 3.10+, PyInstaller | `python/dalga.py` | [Python](docs/integration.md#python) |
-| **C#** (.NET 5+, .NET Framework 4.5+) | `csharp/Dalga.cs` | [C#](docs/integration.md#c) |
-| **Unity** 2021.3+ (Mono, IL2CPP) | `dalga-unity-<version>.tgz` | [Unity](docs/integration.md#unity) |
-| **Node.js**, Electron | `node/dalga.js` | [Node.js](docs/integration.md#nodejs-and-electron) |
-| **C, C++** | `c/dalga.h` | [C and C++](docs/integration.md#c-and-c) |
-| **Rust** | the `dalga` crate | [Rust](docs/integration.md#rust) |
+| **Python** 3.10+, PyInstaller | `python/swarmpatch.py` | [Python](docs/integration.md#python) |
+| **C#** (.NET 5+, .NET Framework 4.5+) | `csharp/SwarmPatch.cs` | [C#](docs/integration.md#c) |
+| **Unity** 2021.3+ (Mono, IL2CPP) | `swarmpatch-unity-<version>.tgz` | [Unity](docs/integration.md#unity) |
+| **Node.js**, Electron | `node/swarmpatch.js` | [Node.js](docs/integration.md#nodejs-and-electron) |
+| **C, C++** | `c/swarmpatch.h` | [C and C++](docs/integration.md#c-and-c) |
+| **Rust** | the `swarmpatch` crate | [Rust](docs/integration.md#rust) |
 
 ## How it works
 
@@ -105,9 +101,9 @@ No server yet? [Try everything on your own computer](docs/publishing.md#try-it-o
 ## Sharing and privacy
 
 Sharing is on by default. It uses the user's internet connection, and users who connect to each other can see each other's IP
-address. Dalga therefore uploads no files to other users until your program has fetched the sharing notice with `bildirim`. Users
-can turn sharing off at any time and still receive updates. Dalga doesn't collect names, e-mail addresses or usage data; the guide lists
-[what is stored where](docs/how-it-works.md#privacy).
+address. SwarmPatch therefore uploads no files to other users until your program has fetched the sharing notice with `notice`. Users can
+turn sharing off at any time and still receive updates. SwarmPatch doesn't collect names, e-mail addresses or usage data; the guide
+lists [what is stored where](docs/how-it-works.md#privacy).
 
 ## Tested on
 
@@ -149,5 +145,5 @@ Bug reports and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md
 
 [MIT](LICENSE) © lofnyy
 
-The licenses of the open-source components inside the library are in `LISANSLAR.txt` in the download. Include that file when you
+The licenses of the open-source components inside the library are in `LICENSES.txt` in the download. Include that file when you
 distribute your program.

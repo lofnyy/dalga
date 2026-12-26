@@ -1,8 +1,10 @@
 [package]
-name = "dalga-core"
+name = "swarmpatch-core"
+description = "What the SwarmPatch library and its command-line tool have in common: signed manifests, SHA-256 and messages"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true

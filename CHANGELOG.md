@@ -1,8 +1,33 @@
 # Changelog
 
+## 0.3.0 (26 December 2026)
+
+Dalga is now called **SwarmPatch**, and everything is in English: function names, commands, messages and the source code. Apart from the names, it works as before.
+
+### Changed
+
+- **Functions** have English names in every language, such as `start`, `status`, `ready` and `restart` instead of `baslat`, `durum`, `hazir` and `yeniden_baslat`. The guide has the [full list](https://github.com/lofnyy/swarmpatch/blob/main/docs/integration.md#functions).
+- **Status fields** are in English too: `state`, `version`, `downloaded`, `total`, `error` and so on.
+- **The sharing notice** that you show to your users is now an English text. You can still use your own translation.
+- **The command-line tool** is now `swarmpatch-cli`, with the commands `keygen`, `publish`, `serve` and `status`.
+- **Files** have new names: `swarmpatch.dll`, `libswarmpatch.so`, `libswarmpatch.dylib`, `swarmpatch.py`, `SwarmPatch.cs`, `swarmpatch.js` and `swarmpatch.h`. The Unity component is called *SwarmPatch Updater*.
+
+### Moving from 0.2.0
+
+- Replace the library and the file for your language, change the function names in your code, and delete the old `dalga.surum` file from your program's folder.
+- Programs that were distributed with 0.2.0 can't update themselves to 0.3.0, because the file names and the network protocol have changed. Give those users a new download.
+- Your key stays valid. Rename `dalga.secret` to `swarmpatch.secret`, or pass its path with `--key`.
+
+### Known limitations
+
+- Unity has been tested by hand, on Windows only. The Electron file is ready but untested. On macOS, `.app` bundles are untested. Mobile and console platforms are not supported.
+- There is no relay server. Two users who are both on mobile networks can't connect to each other; they download from other users or from the server.
+- The files are not code-signed. On Windows, some antivirus programs may flag `rundll32.exe`, which is used during installation. macOS may block the downloaded `swarmpatch-cli` when you first open it; `xattr -d com.apple.quarantine swarmpatch-cli` unblocks it.
+- Until version 1.0, function names and the network protocol may change.
+
 ## 0.2.0 (25 December 2026)
 
-First public release. Dalga is an updater that you embed in your own program; your users pass updates on to each other, the way a torrent works.
+First public release, under the name Dalga. It is an updater that you embed in your own program; your users pass updates on to each other, the way a torrent works.
 
 ### Highlights
 

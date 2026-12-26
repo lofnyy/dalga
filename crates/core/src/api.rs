@@ -1,45 +1,45 @@
-//! Kütüphane ile sunucu arasındaki HTTP iletileri.
+//! HTTP messages between the library and the server.
 use crate::Sha;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, net::{IpAddr, SocketAddr}};
 
-/// Her kurulumun kendi gizli anahtarı. Yalnızca sunucuya gider; eşler onun özetini,
-/// yani kimliği görür. Böylece kimse başkasının adına puan toplayamaz.
-pub const H_SECRET: &str = "x-dalga-secret";
-pub const H_TICKET: &str = "x-dalga-ticket";
+/// Every installation's own secret key. Only the server ever sees it; peers see its hash, which is the ID.
+/// This way nobody can collect points in someone else's name.
+pub const H_SECRET: &str = "x-swarmpatch-secret";
+pub const H_TICKET: &str = "x-swarmpatch-ticket";
 pub const MAX_ADDRS: usize = 6;
 
 pub fn peer_id(secret_hex: &str) -> Option<String> {
     let s = Sha::parse(secret_hex)?;
-    Some(Sha::of(&[b"dalga-kimlik\n", &s.0[..]].concat()).to_string())
+    Some(Sha::of(&[b"swarmpatch-id\n", &s.0[..]].concat()).to_string())
 }
 
-/// Düzenli yoklama: hem "buradayım" sinyali hem güncelleme sorgusu.
+/// Regular check-in: both an "I'm here" signal and a question about updates.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Checkin {
-    /// Dosyalarının tamamı elimizde olan en yeni sürüm (kurulu ya da hazır bekleyen).
+    /// Newest version whose files we have in full (installed, or ready and waiting).
     pub complete: u64,
-    /// İnmekte olan sürüm ve binde kaçının tamam olduğu.
+    /// Version being downloaded, and how much of it is done, in thousandths.
     #[serde(default)]
     pub partial: u64,
     #[serde(default)]
     pub partial_permille: u32,
     #[serde(default)]
     pub sharing: bool,
-    /// Bize ulaşılabilecek UDP adresleri: önce internetten görünen, sonra yerel.
+    /// UDP addresses we can be reached at: first the one seen from the internet, then the local ones.
     #[serde(default)]
     pub addrs: Vec<SocketAddr>,
-    /// Kaç yeni eşe daha bağlanmak istiyoruz ve hangilerini zaten biliyoruz?
+    /// How many more peers do we want to connect to, and which ones do we already know?
     #[serde(default)]
     pub want: u32,
     #[serde(default)]
     pub known: Vec<String>,
-    /// Eşlerden indirme çok yavaş ilerliyor.
+    /// Downloading from peers is going very slowly.
     #[serde(default)]
     pub struggling: bool,
     #[serde(default)]
     pub leaving: bool,
-    /// `received_seq` sürümü için eş başına alınan toplam bayt.
+    /// Total bytes received from each peer for version `received_seq`.
     #[serde(default)]
     pub received_seq: u64,
     #[serde(default)]
@@ -53,16 +53,16 @@ pub struct CheckinReply {
     pub version: String,
     #[serde(default)]
     pub critical: bool,
-    /// Varsa sunucudan doğrudan indirilebilir.
+    /// If present, chunks can be downloaded straight from the server.
     #[serde(default)]
     pub ticket: Option<String>,
     #[serde(default)]
     pub peers: Vec<PeerInfo>,
-    /// Bizden indirmek isteyenlerin adresleri; onlara kapı açmamız gerekiyor.
+    /// Addresses of those who want to download from us; we have to open a path to them.
     #[serde(default)]
     pub callers: Vec<Vec<SocketAddr>>,
     pub next_secs: u64,
-    /// İnternetten görünen adresimizi öğrenebileceğimiz sunucular.
+    /// Servers that can tell us the address we have on the internet.
     #[serde(default)]
     pub stun: Vec<String>,
 }
@@ -73,7 +73,7 @@ pub struct PeerInfo {
     pub addrs: Vec<SocketAddr>,
 }
 
-/// Yanıtı, haber çıkana kadar bekletilen istek.
+/// A request whose answer is held back until there is news.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Wait {
     pub latest: u64,
@@ -84,7 +84,7 @@ pub struct WaitReply {
     pub latest: u64,
     #[serde(default)]
     pub callers: Vec<Vec<SocketAddr>>,
-    /// Yeni istekten önce beklenecek süre: herkes aynı anda yüklenmesin.
+    /// Time to wait before the next request, so that not everyone asks at once.
     #[serde(default)]
     pub delay_ms: u64,
 }
@@ -94,7 +94,7 @@ pub struct ApiError {
     pub error: String,
 }
 
-/// İnternetten doğrudan ulaşılabilir türden bir adres mi?
+/// Can an address of this kind be reached directly from the internet?
 pub fn is_public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => {

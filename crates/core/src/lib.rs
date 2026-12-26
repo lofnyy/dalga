@@ -1,4 +1,4 @@
-//! Gömülen kütüphane ile yayıncı uygulamasının ortak türleri.
+//! Types shared by the embedded library and the publisher's tool.
 pub mod api;
 pub mod manifest;
 pub mod stun;
@@ -9,10 +9,10 @@ use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 use std::fmt;
 
-/// Bir parçanın en büyük boyu.
+/// Largest size of a chunk.
 pub const CHUNK_MAX: usize = 2 * 1024 * 1024;
 
-/// SHA-256 özeti. JSON'da 64 haneli küçük harfli hex olarak durur.
+/// A SHA-256 hash. In JSON it is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Sha(pub [u8; 32]);
 
@@ -21,7 +21,7 @@ impl Sha {
         Self(Sha256::digest(data).into())
     }
 
-    /// Dosyanın tamamı; belleğe bütünüyle alınmadan okunur.
+    /// Hash of a whole file, read without loading all of it into memory.
     pub fn of_file(path: &std::path::Path) -> std::io::Result<Self> {
         let (mut f, mut h, mut buf) = (std::fs::File::open(path)?, Sha256::new(), vec![0u8; 256 * 1024]);
         loop {
@@ -33,7 +33,7 @@ impl Sha {
     }
 
     pub fn parse(s: &str) -> Option<Self> {
-        // Aynı özetin büyük harfli yazımı ayrı bir değer sayılmasın.
+        // The same hash written in upper case must not count as a different value.
         let ok = s.len() == 64 && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c));
         ok.then(|| hex::decode(s).ok()?.try_into().ok().map(Self)).flatten()
     }
@@ -60,7 +60,7 @@ impl Serialize for Sha {
 impl<'de> Deserialize<'de> for Sha {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = std::borrow::Cow::<str>::deserialize(d)?;
-        Self::parse(&s).ok_or_else(|| D::Error::custom("geçersiz SHA-256"))
+        Self::parse(&s).ok_or_else(|| D::Error::custom("invalid SHA-256"))
     }
 }
 
@@ -73,7 +73,7 @@ pub fn now() -> u64 {
 
 pub fn random_bytes<const N: usize>() -> [u8; N] {
     let mut b = [0u8; N];
-    getrandom::fill(&mut b).expect("işletim sistemi rastgele sayı üretemedi");
+    getrandom::fill(&mut b).expect("the operating system couldn't provide random numbers");
     b
 }
 

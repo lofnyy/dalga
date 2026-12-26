@@ -312,58 +312,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dalga"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "dalga-core",
- "dalga-yayinci",
- "ed25519-dalek",
- "hex",
- "libc",
- "serde",
- "serde_json",
- "socket2",
- "tempfile",
- "tokio",
- "ureq",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "dalga-core"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "ed25519-dalek",
- "getrandom 0.4.4",
- "hex",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "dalga-yayinci"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "axum",
- "clap",
- "dalga-core",
- "ed25519-dalek",
- "fastcdc",
- "hex",
- "libc",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
-]
-
-[[package]]
 name = "der"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1158,6 +1106,58 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[package]]
+name = "swarmpatch"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "ed25519-dalek",
+ "hex",
+ "libc",
+ "serde",
+ "serde_json",
+ "socket2",
+ "swarmpatch-cli",
+ "swarmpatch-core",
+ "tempfile",
+ "tokio",
+ "ureq",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "swarmpatch-cli"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "clap",
+ "ed25519-dalek",
+ "fastcdc",
+ "hex",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "swarmpatch-core",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "swarmpatch-core"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "ed25519-dalek",
+ "getrandom 0.4.4",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+]
 
 [[package]]
 name = "syn"

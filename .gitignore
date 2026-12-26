@@ -1,4 +1,4 @@
 /target
-/ikili
+/dist
 *.secret
 /data

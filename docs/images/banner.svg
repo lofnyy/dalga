@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" role="img" aria-label="Dalga">
-<title>Dalga: peer-to-peer updates, built into your app</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" role="img" aria-label="SwarmPatch">
+<title>SwarmPatch: peer-to-peer updates, built into your app</title>
 <style>
 .n{fill:#4fe0c8}.i{fill:#ffc55c}.y{stroke:#2b8f8d;stroke-width:1.6;stroke-dasharray:1;stroke-dashoffset:0}
 .n,.i{animation:n 10s linear infinite}.y{animation:y 10s linear infinite}.k{animation:k 10s linear infinite;transform-origin:560px 168px}
@@ -10,8 +10,8 @@ text{font:400 20px "Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",sa
 @media(prefers-reduced-motion:reduce){.n,.i,.y,.k{animation:none}.k{opacity:0}}
 </style>
 <rect width="1200" height="340" rx="18" fill="#0b1c2c"/>
-<path d="M72 157a33 33 0 1 0 66 0a33 33 0 1 0 -66 0M138 84V190M172 157a33 33 0 1 0 66 0a33 33 0 1 0 -66 0M238 124V190M272 84V190M306 157a33 33 0 1 0 66 0a33 33 0 1 0 -66 0M372 124V198a33 33 0 0 1 -57 27M406 157a33 33 0 1 0 66 0a33 33 0 1 0 -66 0M472 124V190" fill="none" stroke="#f2f7fa" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="66" y="290">Peer-to-peer updates, built into your app</text>
+<path transform="translate(10 26) scale(.86)" d="M94 141q-4 -4 -11 -4h-1a9.75 9.75 0 0 0 0 19.5h3a9.75 9.75 0 0 1 0 19.5h-3q-9 0 -13 -5M108 137L121.5 176L133 142L144.5 176L158 137M168 156.5a19.5 19.5 0 1 0 39 0a19.5 19.5 0 1 0 -39 0M207 137V176M229.0 137V176M229.0 156.5q0 -19.5 18.525 -19.5M263.525 137V176M263.525 152.5a15.5 15.5 0 0 1 31 0V176M294.525 152.5a15.5 15.5 0 0 1 31 0V176M347.525 156.5a19.5 19.5 0 1 0 39 0a19.5 19.5 0 1 0 -39 0M347.525 137V202M399.525 156.5a19.5 19.5 0 1 0 39 0a19.5 19.5 0 1 0 -39 0M438.525 137V176M460.525 122V165q0 11 11 11h2M451.525 137h21M519.525 144a19.5 19.5 0 1 0 0 25M535.525 115V176M535.525 154a17 17 0 0 1 34 0V176" fill="none" stroke="#f2f7fa" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="66" y="248">Peer-to-peer updates, built into your app</text>
 <g fill="none">
 <path class="y" style="stroke:#ffc55c;animation-delay:-9.97s" pathLength="1" d="M560 168L605 167"/>
 <path class="y" style="stroke:#ffc55c;animation-delay:-9.89s" pathLength="1" d="M560 168L621 200"/>

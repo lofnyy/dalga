@@ -1,0 +1,10 @@
+{
+  "name": "com.lofnyy.swarmpatch",
+  "version": "0.3.0",
+  "displayName": "SwarmPatch",
+  "description": "An updater that you embed in your game: players pass updates on to each other, the way a torrent works.",
+  "unity": "2021.3",
+  "license": "MIT",
+  "author": { "name": "lofnyy", "url": "https://github.com/lofnyy/swarmpatch" },
+  "dependencies": { "com.unity.modules.jsonserialize": "1.0.0" }
+}

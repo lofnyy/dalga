@@ -2,15 +2,14 @@ name: test
 on:
   push:
     branches: ["**"]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
-# Aynı dala yeni gönderi gelince eskisini beklemenin anlamı yok.
+# When new commits are pushed to a branch, there is no point in finishing the old run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: true
 defaults:
   run:
     shell: bash
@@ -24,11 +23,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      # Hız ve gecikme ölçümleri de kayda geçsin.
+      # --nocapture also logs the measured speeds and delays.
       - run: cargo test --workspace --locked -- --nocapture
 
-  # Dağıtılacak dosyaları derler; Python, PyInstaller, Node.js, C ve C# programlarını onlarla güncelletir.
-  programlar:
+  # Builds the files for distribution and uses them to update Python, PyInstaller, Node.js, C and C# programs.
+  programs:
     strategy:
       fail-fast: false
       matrix:
@@ -39,29 +38,29 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
-      - name: Derle
+      - name: Build
         if: runner.os != 'Linux'
-        run: bash araclar/derle.sh ikili
-      # Eski dağıtımlarda da açılsın diye glibc 2.28 bulunan bir ortamda.
-      - name: Derle (Linux)
+        run: bash tools/build.sh dist
+      # In an environment with glibc 2.28, so that the files also run on older distributions.
+      - name: Build (Linux)
         if: runner.os == 'Linux'
         run: |
           docker run --rm -u "$(id -u):$(id -g)" -e HOME -v "$HOME/.cargo:$HOME/.cargo" -v "$HOME/.rustup:$HOME/.rustup" \
             -v "$PWD:$PWD" -w "$PWD" quay.io/pypa/manylinux_2_28_x86_64 \
-            bash -c 'PATH="$HOME/.cargo/bin:$PATH" bash araclar/derle.sh ikili'
-          objdump -T ikili/* | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
-      - name: Programları güncellet
+            bash -c 'PATH="$HOME/.cargo/bin:$PATH" bash tools/build.sh dist'
+          objdump -T dist/* | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+      - name: Update real programs
         run: |
           pip install --quiet pyinstaller
-          bash deneme/programlar.sh ikili
+          bash e2e/programs.sh dist
       - uses: actions/upload-artifact@v7
-        with: { name: "ikili-${{ runner.os }}", path: ikili }
+        with: { name: "dist-${{ runner.os }}", path: dist }
 
-  # macOS dosyaları iki işlemci türünü içerir: yukarıda Intel'de, burada aynı dosyalar Apple işlemcide denenir. Bu makineler
-  # az olduğu için bazen uzun süre beklenir; bu yüzden yalnızca sürüm çıkarken ve elle başlatılınca.
+  # The macOS files contain code for both processor types: tested above on Intel, and here on Apple silicon. GitHub has
+  # few of these machines and the wait can be long, so this runs only when the workflow is started by hand, as for a release.
   apple:
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    needs: programlar
+    if: github.event_name == 'workflow_dispatch'
+    needs: programs
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -69,47 +68,29 @@ jobs:
       - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
       - uses: actions/download-artifact@v8
-        with: { name: ikili-macOS, path: ikili }
+        with: { name: dist-macOS, path: dist }
       - run: |
-          chmod +x ikili/dalga-yayinci
+          chmod +x dist/swarmpatch-cli
           pip install --quiet pyinstaller
-          bash deneme/programlar.sh ikili
+          bash e2e/programs.sh dist
       - run: cargo test --workspace --locked -- --nocapture
 
-  # Releases sayfasına konacak dosyalar; hazırlanabildikleri her gönderimde denenir.
-  paket:
-    needs: programlar
+  # The files for the Releases page; every push checks that they can be built. tools/release.sh publishes them.
+  package:
+    needs: programs
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { pattern: "ikili-*" }
+        with: { pattern: "dist-*" }
       - run: |
-          surum=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-          bash araclar/paketle.sh "$surum" . paket notlar.md
-          echo "$surum" > surum.txt; cat notlar.md
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          bash tools/package.sh "$version" . files notes.md
+          echo "$version" > version.txt; cat notes.md
       - uses: actions/upload-artifact@v7
         with:
-          name: yayin
+          name: release
           path: |
-            paket
-            notlar.md
-            surum.txt
-
-  # "v1.2.3" gibi bir etiket gönderilince yayınlanır.
-  yayinla:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [test, apple, paket]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with: { name: yayin }
-      - run: |
-          surum=$(cat surum.txt)
-          [ "v$surum" = "$GITHUB_REF_NAME" ] || { echo "HATA: etiket $GITHUB_REF_NAME, Cargo.toml $surum"; exit 1; }
-          gh release create "$GITHUB_REF_NAME" paket/* --verify-tag --title "Dalga $surum" --notes-file notlar.md
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+            files
+            notes.md
+            version.txt
