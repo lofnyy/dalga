@@ -17,8 +17,8 @@
   <a href="https://github.com/lofnyy/swarmpatch/releases/latest">Download</a>
 </p>
 
-SwarmPatch is an updater that you **embed in your own program**. Only a small first wave of users downloads a new version from your
-server; everyone else gets it from other users, the way a torrent works.
+SwarmPatch is an updater that you **embed in your own program**. A small first wave of users downloads a new version from your server
+and passes it on to the others, the way a torrent works. Anyone who can't reach other users downloads from your server.
 
 - **Nothing for your users to install.** One small library ships with your program: on Windows, a 774 KB `swarmpatch.dll`.
 - **Works with your language.** Ready-to-use files for Python, C#, Unity, Node.js, C, C++ and Rust. Any other language that can call
@@ -130,8 +130,8 @@ users' upload speed.
   processor types).
 - On macOS, programs inside `.app` bundles haven't been tested. Changing files inside a signed bundle breaks its signature.
 - The program's folder must be writable. `Program Files` is not suitable; `%LOCALAPPDATA%\Programs` is.
-- There is no relay server. If two users can't reach each other, for example because both are on mobile networks, they download from
-  other users or from the server instead.
+- There is no relay server. Users on mobile networks and on some company networks often can't connect to others; they download from
+  your server instead. The more of them you have, the less traffic your server saves.
 - Data sent between users is signed but not encrypted.
 - On Windows, a copy of the library installs the update through `rundll32.exe`. Some antivirus programs may flag this as suspicious.
 - The released files are not code-signed (Authenticode) or notarized by Apple.

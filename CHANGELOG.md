@@ -2,7 +2,14 @@
 
 ## 0.3.0 (26 December 2026)
 
-Dalga is now called **SwarmPatch**, and everything is in English: function names, commands, messages and the source code. Apart from the names, it works as before.
+Dalga is now called **SwarmPatch**, and everything is in English: function names, commands, messages and the source code. This version also fixes a fault that often kept users from connecting to each other.
+
+### Fixed
+
+- **Users now connect to each other when the update server is behind a web proxy,** as in the HTTPS setup that the guide recommends. Programs found out their internet address too late there, so the first connections failed, and many users downloaded from the server instead of from each other. Now they know it within a second.
+- **A user who can't be reached is tried again** after 5 seconds, not after a minute.
+- **A new internet address is reported at once,** for example after changing to another Wi-Fi network, not only with the next regular report.
+- **The server no longer gives local network addresses** to someone who doesn't tell it their own internet address.
 
 ### Changed
 
@@ -21,7 +28,7 @@ Dalga is now called **SwarmPatch**, and everything is in English: function names
 ### Known limitations
 
 - Unity has been tested by hand, on Windows only. The Electron file is ready but untested. On macOS, `.app` bundles are untested. Mobile and console platforms are not supported.
-- There is no relay server. Two users who are both on mobile networks can't connect to each other; they download from other users or from the server.
+- There is no relay server. Users on mobile networks and on some company networks often can't connect to others; they download from the server.
 - The files are not code-signed. On Windows, some antivirus programs may flag `rundll32.exe`, which is used during installation. macOS may block the downloaded `swarmpatch-cli` when you first open it; `xattr -d com.apple.quarantine swarmpatch-cli` unblocks it.
 - Until version 1.0, function names and the network protocol may change.
 

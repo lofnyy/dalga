@@ -8,7 +8,7 @@ use axum::{
 };
 use swarmpatch_core::{api::*, stun, Manifest, Sha, SignedManifest};
 use std::{
-    collections::HashMap, net::SocketAddr, path::PathBuf,
+    collections::HashMap, net::{IpAddr, SocketAddr}, path::PathBuf,
     sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex}, time::{Duration, Instant},
 };
 use tokio::sync::Notify;
@@ -176,11 +176,13 @@ impl App {
     }
 }
 
-/// Local addresses are only given to those who reach the internet from the same address, meaning the same home.
+/// Local addresses are only given to those who reach the internet from the same address, meaning the same home,
+/// or if neither side could find out its IPv4 address (in an office that blocks the way out, for example).
 fn visible(theirs: &[SocketAddr], mine: &[SocketAddr]) -> Vec<SocketAddr> {
     let public = |v: &[SocketAddr]| v.iter().map(|a| a.ip()).filter(|i| is_public(*i)).collect::<Vec<_>>();
     let (t, m) = (public(theirs), public(mine));
-    let same = t.is_empty() || m.is_empty() || t.iter().any(|ip| m.contains(ip));
+    let unknown = |v: &[IpAddr]| !v.iter().any(|ip| ip.is_ipv4());
+    let same = t.iter().any(|ip| m.contains(ip)) || (unknown(&t) && unknown(&m));
     theirs.iter().filter(|a| same || is_public(a.ip())).copied().collect()
 }
 
@@ -260,7 +262,8 @@ async fn checkin(State(s): State<Arc<App>>, UrlPath(app): UrlPath<String>, h: He
         let peers = found.into_iter().filter_map(|p| {
             let addrs = visible(&p.addrs, &req.addrs);
             if addrs.is_empty() || req.addrs.is_empty() { return None }
-            s.call(&app, &p.id, visible(&req.addrs, &p.addrs));
+            let ours = visible(&req.addrs, &p.addrs);
+            if !ours.is_empty() { s.call(&app, &p.id, ours) }
             Some(PeerInfo { id: p.id, addrs })
         }).collect();
         Ok(Some(CheckinReply {
@@ -380,7 +383,10 @@ mod tests {
         let home2 = a(&["85.2.2.2:4000", "192.168.1.9:5000"]);
         assert_eq!(visible(&home1, &home1b), home1);
         assert_eq!(visible(&home1, &home2), a(&["85.1.1.1:4000"]));
-        // If the internet address isn't known, the local address is the only hope.
-        assert_eq!(visible(&a(&["127.0.0.1:9"]), &home2), a(&["127.0.0.1:9"]));
+        // Whoever doesn't say where they are doesn't get local addresses either.
+        assert_eq!(visible(&home1, &a(&["192.168.1.7:5000"])), a(&["85.1.1.1:4000"]));
+        assert_eq!(visible(&a(&["192.168.1.7:5000"]), &home1), []);
+        // If neither side knows its address, they may well be in the same office, even if only one of them has IPv6.
+        assert_eq!(visible(&a(&["10.0.0.1:9"]), &a(&["10.0.0.2:9", "[2a00::2]:9"])), a(&["10.0.0.1:9"]));
     }
 }

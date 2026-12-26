@@ -101,6 +101,10 @@ updates.example.com {
 }
 ```
 
+Behind a proxy such as Caddy, the update server can't see which internet address a user has. To connect to each other, the programs
+then ask Cloudflare and Google for it. If you prefer your own STUN server, name it with `--stun`; without any, users can only
+download from each other in the same local network.
+
 **4. Upload your version.** Copy the chunks first and the manifests second, so that nobody sees a half-copied version. You don't need
 to restart the server.
 
@@ -135,4 +139,4 @@ traffic.
 | `--max-rescues` | `50` | Users outside the first wave who may use the server at the same time |
 | `--max-wait` | `1800` | Longest wait in seconds for a user who has nobody to download from |
 | `--interval`, `--busy-interval` | `60`, `10` | Seconds between a program's reports to the server, when idle and while downloading |
-| `--stun` | Cloudflare and Google | Servers that tell users their own internet address |
+| `--stun` | Cloudflare and Google | STUN servers that tell users their own internet address if the update server can't |

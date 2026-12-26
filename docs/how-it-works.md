@@ -26,12 +26,13 @@ again.
 
 ## How do users find each other?
 
-The program asks STUN servers which address it has on the internet and reports that address to the SwarmPatch server. Two users who want
-to connect send each other small packets at the same moment, which opens a path through their home routers; nobody has to set up port
-forwarding. Computers in the same home connect over the local network, and their local addresses are not given to anyone outside.
+The program asks the update server which address it has on the internet. Behind a web proxy, the server can't see that address; the
+program then asks the STUN servers of Cloudflare and Google. Two users who want to connect send each other small packets at the same
+moment, which opens a path through their home routers; nobody has to set up port forwarding. Computers in the same home connect over
+the local network, and their local addresses are not given to anyone outside.
 
-Some pairs can't connect, for example when both users are on mobile networks. They download from other users or from the server
-instead. There is no relay server.
+Not every pair can connect. Many mobile networks and some company networks use a different port number for every connection, and most
+home routers can't let such a user in. These users download from the server instead; there is no relay server.
 
 ## Why doesn't sharing clog the user's connection?
 
@@ -81,7 +82,7 @@ file).
 | On the user's computer | The `.swarmpatch` folder: a randomly generated ID, the sharing preference and the version being downloaded |
 | On your server | A hash of the ID, its version, how long the program has been open, how many bytes it downloaded from which other ID, and its internet and local network addresses. Addresses are deleted one day after the last contact at the latest, user records after 90 days; the byte counts are kept. |
 | With other users | Users who share or download can see the IP addresses of the users they connect to |
-| With STUN servers | To learn its internet address, the program sends a small request to Cloudflare and Google; with `--stun`, you can use your own server instead |
+| With STUN servers | If the update server can't tell the program its internet address, for example behind a web proxy, the program sends a small request to Cloudflare and Google; with `--stun`, you can use your own server instead |
 
 SwarmPatch doesn't collect names, e-mail addresses or usage data. Whoever distributes the program is responsible for showing the
 sharing notice and for complying with local privacy law, such as the GDPR.

@@ -1,7 +1,9 @@
 //! Transport tests on a simulated internet: home routers (NAT), delay, loss and narrow lines.
-use swarmpatch::{download::{prepare, Job}, net::{End, Net, Udp}, state::{Config, Install}, store::Store, sync::Bell};
+mod common;
+
+use swarmpatch::{download::{prepare, Job}, engine::Engine, net::{End, Net, Udp}, state::{Config, Install}, store::Store, sync::Bell};
 use swarmpatch_core::{stun, Manifest, Sha};
-use swarmpatch_cli::publish;
+use swarmpatch_cli::{publish, Policy};
 use ed25519_dalek::SigningKey;
 use std::{
     cmp::Reverse, collections::{BinaryHeap, HashMap, HashSet}, fs, net::{IpAddr, SocketAddr}, path::PathBuf,
@@ -52,15 +54,17 @@ impl Queue {
     }
 }
 
-/// If the last field is set, the packet has also passed that computer's download line.
-type Packet = Reverse<(Instant, u64, SocketAddr, SocketAddr, Vec<u8>, Option<usize>)>;
+/// If the sixth field is set, the packet has also passed that computer's download line. The last one is the home it came from.
+type Packet = Reverse<(Instant, u64, SocketAddr, SocketAddr, Vec<u8>, Option<usize>, IpAddr)>;
 
 #[derive(Default)]
 struct World { hosts: Vec<Host>, road: BinaryHeap<Packet>, n: u64 }
 
-struct Sim { w: Mutex<World>, stop: AtomicBool }
+struct Sim { w: Mutex<World>, stop: AtomicBool, no_stun: AtomicBool }
 
 const STUN: &str = "198.18.0.1:3478";
+/// An update server on the local network: it only sees our local address.
+const LAN_STUN: &str = "192.168.0.1:3478";
 
 struct Port { sim: Arc<Sim>, me: usize, local: SocketAddr, inbox: Mutex<mpsc::Receiver<(Vec<u8>, SocketAddr)>> }
 
@@ -68,7 +72,7 @@ fn chance() -> f64 { swarmpatch_core::random_below(1_000_000) as f64 / 1e6 }
 
 impl Sim {
     fn new() -> Arc<Self> {
-        let s = Arc::new(Self { w: Default::default(), stop: false.into() });
+        let s = Arc::new(Self { w: Default::default(), stop: false.into(), no_stun: false.into() });
         let t = s.clone();
         std::thread::spawn(move || while !t.stop.load(Relaxed) { t.deliver(); std::thread::sleep(Duration::from_micros(500)); });
         s
@@ -92,6 +96,7 @@ impl Sim {
         let h = &mut w.hosts[me];
         if h.dead { return }
         let lan = !swarmpatch_core::api::is_public(to.ip()) && to != STUN.parse().unwrap();
+        let home = h.public;
         let from = if lan || h.line.nat == Nat::Open { h.local } else {
             let key = (h.line.nat == Nat::Mobile).then_some(to);
             let next = 40_000 + (me * 1000 + h.ports.len() * 7) as u16;
@@ -105,36 +110,39 @@ impl Sim {
             if chance() < h.line.loss { return }
             at = out + Duration::from_millis(h.line.delay_ms) + Duration::from_secs_f64(h.line.jitter_ms as f64 * chance() / 1000.0);
         }
-        w.road.push(Reverse((at, n, from, to, data.to_vec(), None)));
+        w.road.push(Reverse((at, n, from, to, data.to_vec(), None, home)));
     }
 
     fn deliver(&self) {
         let mut w = self.w.lock().unwrap();
         let w = &mut *w;
         while w.road.peek().is_some_and(|p| p.0 .0 <= Instant::now()) {
-            let Reverse((_, _, from, to, data, passed)) = w.road.pop().unwrap();
+            let Reverse((_, _, from, to, data, passed, home)) = w.road.pop().unwrap();
             if let Some(me) = passed { let _ = w.hosts[me].inbox.send((data, from)); continue }
-            if to == STUN.parse().unwrap() {
-                if let Some(a) = stun::answer(&data, from) {
+            if [STUN, LAN_STUN].iter().any(|s| to == s.parse().unwrap()) {
+                if let Some(a) = stun::answer(&data, from).filter(|_| !self.no_stun.load(Relaxed)) {
                     w.n += 1;
-                    w.road.push(Reverse((Instant::now() + Duration::from_millis(5), w.n, to, from, a, None)));
+                    w.road.push(Reverse((Instant::now() + Duration::from_millis(5), w.n, to, from, a, None, home)));
                 }
                 continue;
             }
             for (me, h) in w.hosts.iter_mut().enumerate().filter(|(_, h)| !h.dead) {
-                let open = h.local == to && (h.line.nat == Nat::Open || !swarmpatch_core::api::is_public(from.ip()));
+                // Local addresses only lead to someone in the same home.
+                let local = !swarmpatch_core::api::is_public(to.ip());
+                let open = h.local == to && if local { h.public == home || from.port() == 3478 } else { h.line.nat == Nat::Open };
                 let through = h.public == to.ip() && h.line.nat != Nat::Open && h.allowed.get(&to.port()).is_some_and(|a| a.contains(&from));
                 if !open && !through { continue }
                 if h.line.down == 0.0 { let _ = h.inbox.send((data.clone(), from)); continue }
                 if let Some(at) = h.down.pass(data.len(), h.line.down, h.line.buffer_ms) {
                     w.n += 1;
-                    w.road.push(Reverse((at, w.n, from, to, data.clone(), Some(me))));
+                    w.road.push(Reverse((at, w.n, from, to, data.clone(), Some(me), home)));
                 }
             }
         }
     }
 
     fn kill(&self, me: usize) { self.w.lock().unwrap().hosts[me].dead = true; }
+    fn revive(&self, me: usize) { self.w.lock().unwrap().hosts[me].dead = false; }
     /// Average wait (ms) on the upload and the download line since the last call, and dropped packets (%).
     fn queue(&self, me: usize) -> [(f64, f64); 2] {
         let h = &mut self.w.lock().unwrap().hosts[me];
@@ -182,7 +190,7 @@ fn peer(sim: &Arc<Sim>, n: u8, line: Line) -> Peer {
     let (me, id) = (port.me, Sha::of(&[n]).to_string());
     let (bell, store) = (Arc::new(Bell::default()), Arc::new(Store::default()));
     let net = Net::new(port, store.clone(), &id, bell.clone());
-    net.set_stun(vec![STUN.parse().unwrap()]);
+    net.set_stun(vec![], vec![STUN.parse().unwrap()]);
     let t = Instant::now();
     while net.public().is_none() { assert!(t.elapsed().as_secs() < 8, "didn't learn the address"); std::thread::sleep(Duration::from_millis(5)); }
     Peer { addrs: vec![net.public().unwrap()], net, id, bell, store, me }
@@ -274,7 +282,7 @@ fn unreachable_peer_is_noticed_quickly() {
     let mut ended = vec![];
     while ended.is_empty() { assert!(t.elapsed().as_secs() < 12); down.bell.wait(Duration::from_millis(100)); ended = down.net.ended(); }
     println!("noticed after {:.1} seconds that the peer can't be reached", t.elapsed().as_secs_f64());
-    assert_eq!(ended, [(up.id.clone(), End::Lost)]);
+    assert_eq!(ended, [(up.id.clone(), End::Unreachable)]);
     assert_eq!(job.stats().done, 0);
 }
 
@@ -409,4 +417,118 @@ fn limit_and_turning_off() {
     assert_eq!(up.net.sent.load(Relaxed), sent, "kept uploading after sharing was turned off");
     assert_eq!(down.net.open_links(), 0);
     assert!(!job.finished());
+}
+
+fn addr(s: &str) -> SocketAddr { s.parse().unwrap() }
+
+fn silent(n: u8) -> SocketAddr { SocketAddr::new([198, 18, 0, n].into(), 3478) }
+
+/// The update server's name resolves to several addresses in a different order every time, and none of them answers.
+#[test]
+fn address_is_found_although_the_order_changes() {
+    let sim = Sim::new();
+    let net = Net::new(sim.port("85.0.0.1", "192.168.1.2:5000", HOME), Default::default(), &Sha::of(b"a").to_string(), Default::default());
+    let t = Instant::now();
+    for n in 0.. {
+        let mut ours = vec![silent(7), silent(8)];
+        ours.rotate_left(n % 2);
+        net.set_stun(ours, vec![silent(9), addr(STUN)]);
+        if net.public().is_some() { break }
+        assert!(t.elapsed().as_secs() < 2, "didn't learn the address");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(net.public().unwrap().ip(), IpAddr::from([85, 0, 0, 1]));
+}
+
+/// An update server at home or in the office only sees local addresses.
+#[test]
+fn update_server_on_the_local_network() {
+    let sim = Sim::new();
+    let open = |n: u8, others| {
+        let net = Net::new(sim.port(&format!("85.0.0.{n}"), &format!("192.168.{n}.2:5000"), HOME), Default::default(), "", Default::default());
+        net.set_stun(vec![addr(LAN_STUN)], others);
+        std::thread::sleep(Duration::from_millis(1000));
+        net.public().unwrap()
+    };
+    // Those outside need our address on the internet; it must not matter who answers first.
+    assert_eq!(open(1, vec![addr(STUN)]).ip(), IpAddr::from([85, 0, 0, 1]));
+    // Without internet, everyone is on the same local network.
+    assert_eq!(open(2, vec![silent(9)]), addr("192.168.2.2:5000"));
+}
+
+/// A user behind a home router, with a real update server over HTTP.
+fn open(sim: &Arc<Sim>, n: u8, i: Install) -> (Arc<Engine>, usize) {
+    let port = sim.port(&format!("85.0.0.{n}"), &format!("192.168.{n}.2:5000"), HOME);
+    let me = port.me;
+    let exe = i.file("game.exe");
+    (Engine::start_on(i, exe, Some(port)).unwrap(), me)
+}
+
+/// A server with the usual settings and one user who already has version 2. Being behind a web proxy, the server can't
+/// tell anyone their address, and some of the servers that it suggests don't answer either.
+fn behind_a_proxy() -> (Arc<Sim>, common::World, Arc<Engine>, usize) {
+    let sim = Sim::new();
+    let stun = [silent(7).to_string(), silent(8).to_string(), STUN.into()].to_vec();
+    let w = common::World::exact(Policy { min_seeds: 1, ..Default::default() }, stun);
+    w.publish(1);
+    w.publish(2);
+    let (a, me) = open(&sim, 1, w.player("1", &common::sharing(true)));
+    common::until("the first wave is ready", 20, || a.ready());
+    (sim, w, a, me)
+}
+
+/// Waits until the second user has the update, which must have come from the first one.
+#[track_caller]
+fn from_the_first(b: Arc<Engine>, secs: u64) {
+    let t = Instant::now();
+    common::until("the second user is ready", secs, || b.ready());
+    println!("{}: ready after {:.1} s", std::thread::current().name().unwrap(), t.elapsed().as_secs_f64());
+    assert_eq!(b.status().from_server, 0, "used the server");
+    b.stop();
+}
+
+/// Whoever opens the program after the release has to connect to the first wave right away.
+#[test]
+fn connects_when_the_update_server_is_behind_a_proxy() {
+    let (sim, w, a, _) = behind_a_proxy();
+    from_the_first(open(&sim, 2, w.player("2", &common::sharing(true))).0, 8);
+    a.stop();
+}
+
+/// A source that couldn't be reached at first gets another chance soon, not after a minute.
+#[test]
+fn unreachable_source_is_tried_again() {
+    let (sim, w, a, me) = behind_a_proxy();
+    sim.kill(me);
+    let (b, _) = open(&sim, 2, w.player("2", &common::sharing(true)));
+    std::thread::sleep(Duration::from_secs(12));
+    assert_eq!(b.status().from_peers, 0);
+    sim.revive(me);
+    from_the_first(b, 15);
+    a.stop();
+}
+
+/// Sources that were told no address, or a wrong one, are asked again as soon as we know ours.
+#[test]
+fn address_that_arrives_late() {
+    let (sim, w, a, _) = behind_a_proxy();
+    sim.no_stun.store(true, Relaxed);
+    let (b, _) = open(&sim, 2, w.player("2", &common::sharing(true)));
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(b.status().from_peers, 0);
+    sim.no_stun.store(false, Relaxed);
+    from_the_first(b, 8);
+    a.stop();
+}
+
+/// A source that has just been opened can be reached at once, not only after its next regular check-in.
+#[test]
+fn reopened_source() {
+    let (sim, w, a, me) = behind_a_proxy();
+    a.stop();
+    sim.kill(me);
+    let (a, _) = open(&sim, 1, w.install("1"));
+    std::thread::sleep(Duration::from_secs(1));
+    from_the_first(open(&sim, 2, w.player("2", &common::sharing(true))).0, 8);
+    a.stop();
 }

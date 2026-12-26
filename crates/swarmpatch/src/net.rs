@@ -55,6 +55,9 @@ const SILENCE: Duration = Duration::from_secs(12);
 const MAX_PENDING: usize = 32 << 20;
 const PUNCH_AT: [u64; 9] = [0, 100, 200, 300, 400, 500, 800, 1000, 1200];
 const HELLO_AT: [u64; 9] = [150, 200, 300, 400, 500, 800, 1000, 1500, 2000];
+const STUN_AT: [u64; 5] = [250, 500, 1000, 2000, 4000];
+/// Short enough to keep the port on the home router open.
+const STUN_EVERY: Duration = Duration::from_secs(20);
 
 fn ms(n: u64) -> Duration { Duration::from_millis(n) }
 
@@ -324,7 +327,9 @@ impl Cc {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum End {
-    /// Could not be reached, or the connection broke.
+    /// Never answered.
+    Unreachable,
+    /// The connection broke, or the other side doesn't share any more.
     Lost,
     /// Busy with others right now; can be tried again a little later.
     Busy,
@@ -609,7 +614,13 @@ impl Up {
 
 struct Punch { addrs: Vec<SocketAddr>, tries: usize, next: Instant }
 
-struct Stun { servers: Vec<SocketAddr>, id: [u8; 12], miss: u32, next: Instant }
+struct Stun {
+    /// Addresses of the update server, and the servers that it suggested.
+    ours: Vec<SocketAddr>, others: Vec<SocketAddr>,
+    id: [u8; 12], tries: usize, next: Instant,
+    /// Whoever told us our address last; as long as it answers, we don't ask anyone else.
+    good: Option<SocketAddr>,
+}
 
 pub struct Net {
     udp: Box<dyn Udp>,
@@ -641,7 +652,9 @@ impl Net {
             udp, store, bell, disk, born: now, tag: Self::tag_of(id), cookie_key: swarmpatch_core::random_bytes(),
             down: Mutex::new(Down { task: None, links: HashMap::new(), ended: vec![], rest: now, next_rest: now + REST_EVERY }),
             tick: Default::default(), up: Mutex::new(Up::new()), up_cv: Default::default(),
-            punches: Default::default(), stun: Mutex::new(Stun { servers: vec![], id: [0; 12], miss: 0, next: now }),
+            punches: Default::default(), stun: Mutex::new(Stun {
+                ours: vec![], others: vec![], id: swarmpatch_core::random_bytes(), tries: 0, next: now, good: None,
+            }),
             public: Default::default(), pending: 0.into(), stop: false.into(), share: false.into(),
             kib_per_sec: 0.into(), sent: 0.into(),
         });
@@ -706,9 +719,20 @@ impl Net {
         self.tick.notify_one();
     }
 
-    pub fn set_stun(&self, servers: Vec<SocketAddr>) {
+    /// Gives up on those who haven't answered yet, without counting it as their failure.
+    pub fn drop_unanswered(&self) {
+        let mut d = self.down.lock();
+        let sids: Vec<u64> = d.links.values().filter(|l| l.stage == Stage::Hello).map(|l| l.sid).collect();
+        for s in sids { self.unlink(&mut d, s, None) }
+    }
+
+    /// Servers that can tell us our address: those of the update server, and others in case it doesn't answer.
+    /// A name resolves to a different order all the time, so only a server that is really new starts a search.
+    pub fn set_stun(&self, ours: Vec<SocketAddr>, others: Vec<SocketAddr>) {
         let mut s = self.stun.lock();
-        if s.servers != servers { (s.servers, s.next, s.miss) = (servers, Instant::now(), 0) }
+        let new = ours.iter().chain(&others).any(|a| !s.ours.contains(a) && !s.others.contains(a));
+        (s.ours, s.others) = (ours, others);
+        if new && s.good.is_none() { (s.tries, s.next) = (s.tries.min(1), Instant::now()) }
         drop(s);
         self.tick.notify_one();
     }
@@ -737,7 +761,7 @@ impl Net {
             let Some((n, from)) = self.udp.recv(&mut buf) else { continue };
             let p = &buf[..n];
             if stun::is_stun(p) {
-                self.on_stun(p);
+                self.on_stun(p, from);
             } else if n >= 10 && p[0] == MAGIC {
                 let sid = u64::from_le_bytes(p[2..10].try_into().unwrap());
                 let body = Rd(&p[10..]);
@@ -755,8 +779,7 @@ impl Net {
         let mut swept = Instant::now();
         while !self.stop.load(Relaxed) {
             let now = Instant::now();
-            let mut busy = self.knock(now);
-            self.ask_address(now);
+            let mut busy = self.knock(now) | self.ask_address(now);
             if now - swept > ms(1000) {
                 swept = now;
                 self.up.lock().sessions.retain(|_, s| now - s.seen < SILENCE);
@@ -837,7 +860,7 @@ impl Net {
             }
             if ask { self.fill(l, job, now) }
         } else if now >= l.next {
-            let Some(wait) = HELLO_AT.get(l.tries) else { return Some(End::Lost) };
+            let Some(wait) = HELLO_AT.get(l.tries) else { return Some(End::Unreachable) };
             l.next = now + ms(*wait);
             l.tries += 1;
             if l.stage == Stage::Hello {
@@ -1162,23 +1185,38 @@ impl Net {
         !all.is_empty()
     }
 
-    /// Asks for the address that we have on the internet. Asking every 20 seconds also keeps the port on the
-    /// home router open.
-    fn ask_address(&self, now: Instant) {
+    /// Asks for the address that we have on the internet. `true`: we are waiting for an answer.
+    fn ask_address(&self, now: Instant) -> bool {
         let mut s = self.stun.lock();
-        if s.servers.is_empty() || now < s.next { return }
-        if s.miss > 0 && s.miss % 2 == 0 { s.servers.rotate_left(1) }
-        s.id = swarmpatch_core::random_bytes();
-        s.miss += 1;
-        s.next = now + if s.miss < 8 { ms(700) } else { Duration::from_secs(60) };
-        self.udp.send(s.servers[0], &stun::request(&s.id));
+        if s.ours.is_empty() && s.others.is_empty() { return false }
+        if now >= s.next {
+            let ask = stun::request(&s.id);
+            match s.good {
+                // A single lost packet is no reason to ask everyone.
+                Some(a) if s.tries < 2 => self.udp.send(a, &ask),
+                _ => {
+                    let more = if s.tries > 0 || s.ours.is_empty() { &s.others[..] } else { &[] };
+                    for a in s.ours.iter().chain(more) { self.udp.send(*a, &ask) }
+                }
+            }
+            s.next = now + STUN_AT.get(s.tries).map_or(STUN_EVERY, |t| ms(*t));
+            s.tries = (s.tries + 1).min(STUN_AT.len() + 1);
+        }
+        (1..=STUN_AT.len()).contains(&s.tries)
     }
 
-    fn on_stun(&self, p: &[u8]) {
+    fn on_stun(&self, p: &[u8], from: SocketAddr) {
         let mut s = self.stun.lock();
         let Some(a) = stun::parse(p, &s.id) else { return };
-        (s.miss, s.next) = (0, Instant::now() + Duration::from_secs(20));
-        drop(s);
+        let public = |a: SocketAddr| swarmpatch_core::api::is_public(a.ip());
+        if public(a) {
+            // With the new ID, answers from the others no longer count.
+            (s.good, s.id) = (Some(from), swarmpatch_core::random_bytes());
+            (s.tries, s.next) = (0, Instant::now() + STUN_EVERY);
+        } else if self.public().is_some_and(public) {
+            // A server on our local network only sees our local address.
+            return;
+        }
         if self.public.lock().replace(a) != Some(a) { self.bell.ring() }
     }
 }

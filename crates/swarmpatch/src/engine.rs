@@ -49,6 +49,8 @@ pub struct Engine {
     status: Mutex<Status>,
     /// Resolved addresses of the update server.
     server: Mutex<Vec<SocketAddr>>,
+    /// Our address on the internet at the last check-in.
+    told: Mutex<Option<SocketAddr>>,
     job: Mutex<Option<Arc<Job>>>,
     locks: Mutex<(Option<File>, Option<File>)>,
 }
@@ -63,7 +65,7 @@ impl Engine {
             store: Default::default(), net: OnceLock::new(), bell: Default::default(), ended: Default::default(),
             stop: false.into(), check: false.into(), latest: 0.into(), have: 0.into(), ready: 0.into(),
             settings: Mutex::new(i.settings()), status: Mutex::new(Status { state: "checking", ..Default::default() }),
-            server: Default::default(), job: Default::default(), locks: Mutex::new((None, i.presence())), i,
+            server: Default::default(), told: Default::default(), job: Default::default(), locks: Mutex::new((None, i.presence())), i,
         });
         let t = e.clone();
         spawn("swarm-engine", move || {
@@ -149,10 +151,14 @@ impl Engine {
         on
     }
 
-    /// Waits until the time is up, `check_now` is called or we are stopped.
+    /// Has our address on the internet changed since the last check-in? Others can only reach us at the new one.
+    fn moved(&self) -> bool { self.net.get().is_some_and(|n| n.public() != *self.told.lock()) }
+
+    /// Waits until the time is up, `check_now` is called or we are stopped; those who share don't wait with a new address.
     fn nap(&self, d: Duration) {
         let end = Instant::now() + d;
-        while !self.stopped() && !self.check.swap(false, Relaxed) {
+        let shares = || self.net.get().is_some_and(|n| n.share.load(Relaxed));
+        while !self.stopped() && !self.check.swap(false, Relaxed) && !(shares() && self.moved()) {
             let now = Instant::now();
             if now >= end { break }
             self.bell.wait(end - now);
@@ -212,7 +218,7 @@ impl Engine {
         let _ = self.net.set(net.clone());
         self.obey();
         // We ask the update server itself for our address first; we may not need anyone else.
-        net.set_stun(self.stun(&[]));
+        net.set_stun(self.stun(&[]).0, vec![]);
         for _ in 0..6 {
             if net.public().is_none() { self.bell.wait(Duration::from_millis(50)); }
         }
@@ -282,24 +288,29 @@ impl Engine {
         // Another copy of the program may have changed them.
         *self.settings.lock() = self.i.settings();
         req.sharing = self.obey();
+        *self.told.lock() = self.net.get().and_then(|n| n.public());
         // If someone neither shares nor downloads, even the server doesn't get their address.
         if (req.sharing || req.want > 0) && !req.leaving { req.addrs = self.addrs() }
         let r: CheckinReply = self.post("checkin", &req, secs)?;
         self.latest.store(r.latest, Relaxed);
         if let Some(n) = self.net.get() {
-            n.set_stun(self.stun(&r.stun));
+            let (ours, others) = self.stun(&r.stun);
+            n.set_stun(ours, others);
             for c in &r.callers { n.punch(c.clone()) }
         }
         Ok(r)
     }
 
-    fn stun(&self, more: &[String]) -> Vec<SocketAddr> {
+    /// Servers that can tell us our address: the update server itself, and the ones that it suggests.
+    fn stun(&self, more: &[String]) -> (Vec<SocketAddr>, Vec<SocketAddr>) {
         let s = &self.i.cfg.server;
         let host = s.split("://").last().unwrap_or("").split('/').next().unwrap_or("");
         let with_port = format!("{host}:{}", if s.starts_with("https") { 443 } else { 80 });
         let ours: Vec<_> = host.to_socket_addrs().or_else(|_| with_port.to_socket_addrs()).map(|a| a.collect()).unwrap_or_default();
         *self.server.lock() = ours.clone();
-        ours.into_iter().chain(more.iter().filter_map(|s| s.to_socket_addrs().ok()).flatten()).filter(|a| a.is_ipv4()).take(6).collect()
+        // A name may stand for many addresses; two of each are enough.
+        let two = |a: Vec<SocketAddr>| a.into_iter().filter(|a| a.is_ipv4()).take(2);
+        (two(ours).collect(), more.iter().take(4).filter_map(|s| Some(two(s.to_socket_addrs().ok()?.collect()))).flatten().collect())
     }
 
     /// Addresses we can be reached at: first the one seen from the internet, then the ones on the local network.
@@ -376,21 +387,29 @@ impl Engine {
     fn fetch(&self, first: CheckinReply, m: &Manifest, job: &Arc<Job>, net: &Net) -> Result<Fetch> {
         let ticket = Arc::new(Mutex::new(None));
         let mut workers = false;
-        // Peers that we won't try for a while, or ever again.
+        // Peers that we won't try for a while, or ever again, and how many times we couldn't reach someone.
         let mut rest: HashMap<String, Option<Instant>> = HashMap::new();
+        let mut failed: HashMap<String, u32> = HashMap::new();
         let mut tried = HashSet::new();
         let mut opened = false;
         let mut plan = Some(first);
         let start = Instant::now();
-        let (mut asked, mut every) = (start, 0);
-        let mut told = net.public();
+        let (mut asked, mut every) = (None::<Instant>, 0);
         let mut samples = VecDeque::from([(start, 0u64)]);
         loop {
             if self.stopped() { return Ok(Fetch::Stopped) }
             if job.finished() { return Ok(Fetch::Complete) }
             for (id, why) in net.ended() {
-                let until = match why { End::Lost => 60, End::Busy => 15, End::Corrupt => u64::MAX };
-                rest.insert(id, Instant::now().checked_add(Duration::from_secs(until)));
+                let secs = match why {
+                    // Often the other side only heard about us too late, so the first pause is short.
+                    End::Unreachable => {
+                        let n = failed.entry(id.clone()).or_default();
+                        *n += 1;
+                        5 << ((*n).min(6) - 1)
+                    }
+                    End::Lost => 20, End::Busy => 15, End::Corrupt => u64::MAX,
+                };
+                rest.insert(id, Instant::now().checked_add(Duration::from_secs(secs)));
             }
             rest.retain(|_, t| t.is_none_or(|t| t > Instant::now()));
             if let Some(p) = plan.take() {
@@ -421,12 +440,23 @@ impl Engine {
             self.status.lock().state = if fetched == 0 && open == 0 && ticket.lock().is_none() { "waiting" } else { "downloading" };
 
             // If sources are running low or our address changed, don't wait for the next check-in.
-            let hungry = open < 3 && links.len() < MAX_OPEN && asked.elapsed().as_secs() >= (every / 3).max(3);
-            let moved = net.public() != told;
-            let forced = self.check.swap(false, Relaxed);
-            if asked.elapsed().as_secs() < every && !hungry && !moved && !forced { continue }
-            (asked, told) = (Instant::now(), net.public());
-            samples.push_back((asked, s.done));
+            let due = match asked.map(|a| a.elapsed().as_secs()) {
+                Some(s) => s >= every || (open < 3 && links.len() < MAX_OPEN && s >= (every / 3).max(3)),
+                // Sources can only open a path to us once we know our address, and that takes a moment at most.
+                None => net.public().is_some() || start.elapsed().as_secs() >= 1,
+            };
+            let moved = self.moved();
+            if !self.check.swap(false, Relaxed) && !due && !moved { continue }
+            if moved {
+                // Those who haven't answered were told an address that isn't ours any more.
+                net.drop_unanswered();
+                rest.retain(|id, t| t.is_none() || !failed.contains_key(id));
+                failed.clear();
+            }
+            let links = net.links();
+            let now = Instant::now();
+            asked = Some(now);
+            samples.push_back((now, s.done));
             while samples.get(1).is_some_and(|x| x.0.elapsed() >= SLOW_WINDOW) { samples.pop_front(); }
             let (at, bytes) = samples[0];
             let slow = at.elapsed() >= SLOW_WINDOW && is_slow(s.done - bytes, at.elapsed().as_secs(), job.total - s.done);

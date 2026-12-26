@@ -26,10 +26,14 @@ pub fn sharing(share: bool) -> Settings { Settings { share, notice_seen: true, u
 
 impl World {
     pub fn new(policy: Policy) -> Self {
+        Self::exact(Policy { seed_percent: 0.0, heartbeat_secs: 1, busy_secs: 1, ..policy }, vec![])
+    }
+
+    /// A server that runs with exactly this policy.
+    pub fn exact(policy: Policy, stun: Vec<String>) -> Self {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().to_path_buf();
-        let policy = Policy { seed_percent: 0.0, heartbeat_secs: 1, busy_secs: 1, ..policy };
-        let app = http::App::new(root.join("rel"), Db::memory().unwrap(), policy, vec![]);
+        let app = http::App::new(root.join("rel"), Db::memory().unwrap(), policy, stun);
         let rt = tokio::runtime::Runtime::new().unwrap();
         let l = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let url = format!("http://{}", l.local_addr().unwrap());
