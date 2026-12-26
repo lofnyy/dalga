@@ -253,6 +253,7 @@ async fn checkin(State(s): State<Arc<App>>, UrlPath(app): UrlPath<String>, h: He
     req.addrs.retain(|a| a.port() != 0 && !a.ip().is_unspecified() && !a.ip().is_multicast());
     req.addrs.truncate(MAX_ADDRS);
     req.known.truncate(200);
+    req.unreachable.truncate(200);
     let work = move || -> Result<Option<CheckinReply>> {
         let Some(l) = s.latest(&app)? else { return Ok(None) };
         let mut db = s.db.lock().unwrap();

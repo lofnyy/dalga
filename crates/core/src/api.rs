@@ -34,6 +34,9 @@ pub struct Checkin {
     pub want: u32,
     #[serde(default)]
     pub known: Vec<String>,
+    /// Sources that never answered.
+    #[serde(default)]
+    pub unreachable: Vec<String>,
     /// Downloading from peers is going very slowly.
     #[serde(default)]
     pub struggling: bool,

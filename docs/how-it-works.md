@@ -12,8 +12,9 @@ sharing. When you publish a new version, running programs hear about it within s
    weeks, so nobody stays ahead forever because of something they shared long ago.
 2. **Spreading.** Everyone else gets chunks from the first wave and then from each other. Users who are still downloading already share
    the chunks they have.
-3. **Nobody is left behind.** The server also opens to users whose download from others is slow or who can't connect to anyone. If you
-   publish with `--critical`, everyone can download from the server right away.
+3. **Nobody is left behind.** If nobody can connect to the first wave, the server picks the next users in line. It also opens to users
+   whose download from others is slow or who can't connect to anyone. If you publish with `--critical`, everyone can download from the
+   server right away.
 
 You can change the percentage, the minimum number of users, the weight of sharing and the waiting times with the
 [server options](publishing.md#server-options).

@@ -8,6 +8,7 @@ Dalga is now called **SwarmPatch**, and everything is in English: function names
 
 - **Users now connect to each other when the update server is behind a web proxy,** as in the HTTPS setup that the guide recommends. Programs found out their internet address too late there, so the first connections failed, and many users downloaded from the server instead of from each other. Now they know it within a second.
 - **A user who can't be reached is tried again** after 5 seconds, not after a minute.
+- **A first wave that nobody can connect to is replaced.** The server picks the next users in line after a few seconds instead of letting everyone wait.
 - **A new internet address is reported at once,** for example after changing to another Wi-Fi network, not only with the next regular report.
 - **A program that was just reopened can be reached right away.** The server could send the news that someone wants to connect to the old connection, where nobody read it.
 - **The server no longer gives local network addresses** to someone who doesn't tell it their own internet address.

@@ -466,6 +466,7 @@ impl Engine {
                 complete: self.have.load(Relaxed), partial: m.sequence,
                 partial_permille: (s.done as u128 * 1000 / job.total.max(1) as u128) as u32,
                 want: if open < MAX_OPEN { MAX_LINKS.saturating_sub(links.len()) as u32 } else { 0 },
+                unreachable: failed.keys().filter(|id| !links.contains(id)).cloned().collect(),
                 known: links.into_iter().chain(rest.keys().cloned()).collect(),
                 struggling: slow || shut_out, received_seq: m.sequence, received: s.from_peers, ..Default::default()
             }).ok();

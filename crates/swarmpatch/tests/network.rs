@@ -456,9 +456,9 @@ fn update_server_on_the_local_network() {
     assert_eq!(open(2, vec![silent(9)]), addr("192.168.2.2:5000"));
 }
 
-/// A user behind a home router, with a real update server over HTTP.
-fn open(sim: &Arc<Sim>, n: u8, i: Install) -> (Arc<Engine>, usize) {
-    let port = sim.port(&format!("85.0.0.{n}"), &format!("192.168.{n}.2:5000"), HOME);
+/// Opens a user's program, with a real update server over HTTP.
+fn open(sim: &Arc<Sim>, n: u8, nat: Nat, i: Install) -> (Arc<Engine>, usize) {
+    let port = sim.port(&format!("85.0.0.{n}"), &format!("192.168.{n}.2:5000"), Line { nat, ..HOME });
     let me = port.me;
     let exe = i.file("game.exe");
     (Engine::start_on(i, exe, Some(port)).unwrap(), me)
@@ -472,7 +472,7 @@ fn behind_a_proxy() -> (Arc<Sim>, common::World, Arc<Engine>, usize) {
     let w = common::World::exact(Policy { min_seeds: 1, ..Default::default() }, stun);
     w.publish(1);
     w.publish(2);
-    let (a, me) = open(&sim, 1, w.player("1", &common::sharing(true)));
+    let (a, me) = open(&sim, 1, Nat::Home, w.player("1", &common::sharing(true)));
     common::until("the first wave is ready", 20, || a.ready());
     (sim, w, a, me)
 }
@@ -491,7 +491,7 @@ fn from_the_first(b: Arc<Engine>, secs: u64) {
 #[test]
 fn connects_when_the_update_server_is_behind_a_proxy() {
     let (sim, w, a, _) = behind_a_proxy();
-    from_the_first(open(&sim, 2, w.player("2", &common::sharing(true))).0, 8);
+    from_the_first(open(&sim, 2, Nat::Home, w.player("2", &common::sharing(true))).0, 8);
     a.stop();
 }
 
@@ -499,8 +499,10 @@ fn connects_when_the_update_server_is_behind_a_proxy() {
 #[test]
 fn unreachable_source_is_tried_again() {
     let (sim, w, a, me) = behind_a_proxy();
+    // Once someone has received the update from the first user, the server no longer looks for a replacement.
+    from_the_first(open(&sim, 3, Nat::Home, w.player("3", &common::sharing(true))).0, 8);
     sim.kill(me);
-    let (b, _) = open(&sim, 2, w.player("2", &common::sharing(true)));
+    let (b, _) = open(&sim, 2, Nat::Home, w.player("2", &common::sharing(true)));
     std::thread::sleep(Duration::from_secs(12));
     assert_eq!(b.status().from_peers, 0);
     sim.revive(me);
@@ -513,7 +515,7 @@ fn unreachable_source_is_tried_again() {
 fn address_that_arrives_late() {
     let (sim, w, a, _) = behind_a_proxy();
     sim.no_stun.store(true, Relaxed);
-    let (b, _) = open(&sim, 2, w.player("2", &common::sharing(true)));
+    let (b, _) = open(&sim, 2, Nat::Home, w.player("2", &common::sharing(true)));
     std::thread::sleep(Duration::from_secs(3));
     assert_eq!(b.status().from_peers, 0);
     sim.no_stun.store(false, Relaxed);
@@ -529,8 +531,32 @@ fn reopened_source() {
     std::thread::sleep(Duration::from_secs(1));
     a.stop();
     sim.kill(me);
-    let (a, _) = open(&sim, 1, w.install("1"));
+    let (a, _) = open(&sim, 1, Nat::Home, w.install("1"));
     std::thread::sleep(Duration::from_secs(1));
-    from_the_first(open(&sim, 2, w.player("2", &common::sharing(true))).0, 8);
+    from_the_first(open(&sim, 2, Nat::Home, w.player("2", &common::sharing(true))).0, 8);
     a.stop();
+}
+
+/// If nobody can connect to the first wave, the next in line takes its place instead of everyone waiting for the server.
+#[test]
+fn first_wave_that_nobody_can_reach() {
+    let sim = Sim::new();
+    let policy = Policy { min_seeds: 1, seed_percent: 0.0, heartbeat_secs: 1, busy_secs: 1, ..Default::default() };
+    let w = common::World::exact(policy, vec![STUN.into()]);
+    w.publish(1);
+    let player = |n: u8, nat| open(&sim, n, nat, w.player(&n.to_string(), &common::sharing(true))).0;
+    // The first user has been online the longest, but on a network that uses a new port for every connection.
+    let mut all = vec![player(1, Nat::Mobile)];
+    std::thread::sleep(Duration::from_secs(4));
+    all.extend([2, 3, 4].map(|n| player(n, Nat::Home)));
+    common::until("everyone is online", 10, || all.iter().all(|e| e.status().state == "up_to_date"));
+    std::thread::sleep(Duration::from_secs(1));
+    w.publish(2);
+    let t = Instant::now();
+    common::until("everyone is ready", 30, || all.iter().all(|e| e.ready()));
+    println!("everyone is ready after {:.1} s", t.elapsed().as_secs_f64());
+    // Two copies of 13 MB: one for the first user and one for whoever took their place.
+    let (origin, _) = w.app.with_db(|d| d.traffic("game", 2)).unwrap();
+    assert!(origin < 30_000_000, "from the server: {origin}");
+    all.iter().for_each(|e| e.stop());
 }

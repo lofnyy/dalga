@@ -2,7 +2,7 @@
 use anyhow::Result;
 use swarmpatch_core::api::{Checkin, PeerInfo};
 use rusqlite::{params, Connection, OptionalExtension};
-use std::{cmp::Reverse, collections::{BTreeSet, HashMap}, path::Path};
+use std::{cmp::Reverse, collections::{BTreeSet, HashMap, HashSet}, path::Path};
 
 /// Half-life of the score: old contributions lose their value over time.
 const HALF_LIFE: f64 = 14.0 * 86400.0;
@@ -96,6 +96,9 @@ struct Live {
     queue: BTreeSet<(Reverse<u64>, String)>,
     /// peer → (is it in the first wave, has it finished)
     grants: HashMap<String, (bool, bool)>,
+    /// Has anyone received anything from another user? Until then, sources that nobody could reach lose their place in the first wave.
+    spread: bool,
+    unreachable: HashSet<String>,
     /// Time of counting, finished first wave, running first wave, running rescues.
     counts: (u64, u64, u64, u64),
     sharers: (u64, u64),
@@ -119,6 +122,7 @@ impl Live {
             let (id, g) = x?;
             l.grants.insert(id, g);
         }
+        l.spread = sql.query_row("SELECT EXISTS(SELECT 1 FROM receipts WHERE app=?1 AND seq=?2)", params![app, seq], |r| r.get(0))?;
         let ids: Vec<String> = l.peers.keys().cloned().collect();
         for id in ids { l.link(&id) }
         Ok(l)
@@ -201,7 +205,7 @@ impl Live {
             let (mut done, mut seeds, mut rescue) = (0, 0, 0);
             for (id, (seed, fin)) in &self.grants {
                 match (seed, fin) {
-                    (true, true) => done += 1,
+                    (true, true) => if self.spread || !self.unreachable.contains(id) { done += 1 },
                     // Those who left halfway don't hold a place; it passes to the next in line.
                     (_, false) if self.fresh(id, since) => if *seed { seeds += 1 } else { rescue += 1 },
                     _ => {}
@@ -322,6 +326,7 @@ impl Db {
                 let before: u64 = tx.prepare_cached("SELECT bytes FROM receipts WHERE app=?1 AND seq=?2 AND downloader=?3 AND uploader=?4")?
                     .query_row(params![app, seq, me, up], |r| r.get(0)).optional()?.unwrap_or(0);
                 if bytes <= before { continue; }
+                if !std::mem::replace(&mut live.spread, true) { live.counts.0 = 0 }
                 let add = bytes - before;
                 let gain = add as f64 / GB * p.upload_weight * Self::weight(now);
                 tx.prepare_cached("INSERT INTO receipts VALUES(?1,?2,?3,?4,?5)
@@ -345,6 +350,10 @@ impl Db {
         if !needs || r.leaving {
             tx.commit()?;
             return Ok(Plan::default());
+        }
+
+        for id in r.unreachable.iter().filter(|_| !live.spread) {
+            if live.grants.contains_key(id) && live.unreachable.insert(id.clone()) { live.counts.0 = 0 }
         }
 
         // 3) Peers online that can share this version, even if only a part of it.
@@ -496,6 +505,24 @@ mod tests {
         assert!(!d.checkin(&p, t, "a", &rel(2), "p8", &req(1)).unwrap().origin);
         d.checkin(&p, t + 1, "a", &rel(2), "p9", &Checkin { leaving: true, ..req(1) }).unwrap();
         assert!(d.checkin(&p, t + 2, "a", &rel(2), "p8", &req(1)).unwrap().origin);
+    }
+
+    #[test]
+    fn unreachable_first_wave_is_replaced() {
+        let p = policy(1);
+        let (mut d, t) = ten(&p);
+        let mut ask = |at: u64, id: &str, r: Checkin| d.checkin(&p, t + at, "a", &rel(2), id, &r).unwrap().origin;
+        assert!(ask(0, "p9", req(1)));
+        ask(1, "p9", req(2));
+        let complaint = Checkin { unreachable: vec!["p9".into(), "p8".into()], ..req(1) };
+        // The place goes to the next in line, not to whoever complains, and only once.
+        assert!(!ask(9, "p0", complaint.clone()));
+        assert!(ask(10, "p8", req(1)));
+        assert!(!ask(10, "p7", complaint.clone()));
+        ask(11, "p8", req(2));
+        // Once somebody has received something from another user, complaints no longer open the server.
+        ask(12, "p0", Checkin { received_seq: 2, received: [("p8".into(), 10)].into(), ..req(1) });
+        assert!(!ask(13, "p7", complaint));
     }
 
     #[test]

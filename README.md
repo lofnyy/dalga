@@ -118,9 +118,10 @@ GitHub Actions tests the first two rows on every change, and on Apple silicon fo
 themselves and come back as the new version. Unity was tested by hand. An empty cell means that the code is there but hasn't been
 tested yet.
 
-**Over the real internet:** five separate GitHub machines (three Linux, one Windows, one Mac) received a 40 MB update in 11 seconds.
-The server sent the file only once; the other four copies went from user to user. On home connections, the time depends on the
-users' upload speed.
+**Over the real internet:** five separate GitHub machines (Linux and Windows) receive a 40 MB update. If all of them can connect to
+each other, everyone has it in 6 to 8 seconds, and the server sends the file only once. Some of these machines are on a network that
+others can't connect to; they download from the server after a waiting time, while the rest still get the update from each other. On
+home connections, the time depends on the users' upload speed.
 
 ## Limitations
 
