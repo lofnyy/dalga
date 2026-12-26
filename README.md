@@ -119,7 +119,7 @@ themselves and come back as the new version. Unity was tested by hand. An empty 
 tested yet.
 
 **Over the real internet:** five separate GitHub machines (Linux and Windows) receive a 40 MB update. If all of them can connect to
-each other, everyone has it in 6 to 8 seconds, and the server sends the file only once. Some of these machines are on a network that
+each other, everyone has it within 10 seconds, and the server sends the file only once. Some of these machines are on a network that
 others can't connect to; they download from the server after a waiting time, while the rest still get the update from each other. On
 home connections, the time depends on the users' upload speed.
 
