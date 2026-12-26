@@ -20,7 +20,7 @@
 SwarmPatch is an updater that you **embed in your own program**. A small first wave of users downloads a new version from your server
 and passes it on to the others, the way a torrent works. Anyone who can't reach other users downloads from your server.
 
-- **Nothing for your users to install.** One small library ships with your program: on Windows, a 774 KB `swarmpatch.dll`.
+- **Nothing for your users to install.** One small library ships with your program: on Windows, a 780 KB `swarmpatch.dll`.
 - **Works with your language.** Ready-to-use files for Python, C#, Unity, Node.js, C, C++ and Rust. Any other language that can call
   C functions works too.
 - **Every chunk is verified.** Data that doesn't match the SHA-256 in your signed manifest is never written to disk.

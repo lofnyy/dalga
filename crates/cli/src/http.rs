@@ -25,6 +25,7 @@ const MAX_WAITERS: usize = 20_000;
 
 struct Latest { rel: Arc<Release>, version: String }
 struct Ticket { app: String, seq: u64, expires: Instant }
+/// `bell` wakes the peer's newest request for news.
 struct Mail { callers: Vec<(Instant, Vec<SocketAddr>)>, touched: Instant, bell: Arc<Notify> }
 /// Last version scanned, and hash of the programs in the main folder → version (None if more than one).
 type Programs = (u64, HashMap<Sha, Option<u64>>);
@@ -293,8 +294,15 @@ async fn wait(State(s): State<Arc<App>>, UrlPath(app): UrlPath<String>, h: Heade
     if n >= MAX_WAITERS {
         return Json(WaitReply { latest: req.latest, delay_ms: 60_000, ..Default::default() }).into_response();
     }
+    // After the program was reopened or its network changed, we may still hold an older request, and nobody would
+    // read what we send there. If both turn out to be alive (a copied folder), the pause keeps them from taking turns.
+    let bell = Arc::new(Notify::new());
+    s.mailbox(&app, &peer, |m| std::mem::replace(&mut m.bell, bell.clone())).notify_one();
     let end = tokio::time::Instant::now() + MAX_WAIT.min(Duration::from_secs(s.policy.heartbeat_secs));
     loop {
+        if !s.mailbox(&app, &peer, |m| Arc::ptr_eq(&m.bell, &bell)) {
+            return Json(WaitReply { latest: req.latest, delay_ms: 60_000, ..Default::default() }).into_response();
+        }
         let latest = match s.latest(&app) {
             Ok(Some(l)) => l.rel.sequence,
             Ok(None) => return fail(StatusCode::NOT_FOUND, "this app is not on the server"),
@@ -307,7 +315,6 @@ async fn wait(State(s): State<Arc<App>>, UrlPath(app): UrlPath<String>, h: Heade
             let delay_ms = if news { swarmpatch_core::random_below(1 + n * 2) as u64 } else { 0 };
             return Json(WaitReply { latest, callers, delay_ms }).into_response();
         }
-        let bell = s.mailbox(&app, &peer, |m| m.bell.clone());
         let _ = tokio::time::timeout_at(end, bell.notified()).await;
     }
 }

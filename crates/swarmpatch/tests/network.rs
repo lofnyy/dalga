@@ -521,10 +521,12 @@ fn address_that_arrives_late() {
     a.stop();
 }
 
-/// A source that has just been opened can be reached at once, not only after its next regular check-in.
+/// A source that has just been opened can be reached at once, not only after its next regular check-in, and although
+/// the server still holds the request for news that it made before it was closed.
 #[test]
 fn reopened_source() {
     let (sim, w, a, me) = behind_a_proxy();
+    std::thread::sleep(Duration::from_secs(1));
     a.stop();
     sim.kill(me);
     let (a, _) = open(&sim, 1, w.install("1"));
