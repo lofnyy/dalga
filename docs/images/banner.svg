@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" role="img" aria-label="Dalga">
-<title>Dalga: güncellemeleri kullanıcıların birbirine dağıttığı güncelleyici</title>
+<title>Dalga: peer-to-peer updates, built into your app</title>
 <style>
 .n{fill:#4fe0c8}.i{fill:#ffc55c}.y{stroke:#2b8f8d;stroke-width:1.6;stroke-dasharray:1;stroke-dashoffset:0}
 .n,.i{animation:n 10s linear infinite}.y{animation:y 10s linear infinite}.k{animation:k 10s linear infinite;transform-origin:560px 168px}
@@ -11,7 +11,7 @@ text{font:400 20px "Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",sa
 </style>
 <rect width="1200" height="340" rx="18" fill="#0b1c2c"/>
 <path d="M72 157a33 33 0 1 0 66 0a33 33 0 1 0 -66 0M138 84V190M172 157a33 33 0 1 0 66 0a33 33 0 1 0 -66 0M238 124V190M272 84V190M306 157a33 33 0 1 0 66 0a33 33 0 1 0 -66 0M372 124V198a33 33 0 0 1 -57 27M406 157a33 33 0 1 0 66 0a33 33 0 1 0 -66 0M472 124V190" fill="none" stroke="#f2f7fa" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="66" y="290">Güncellemeyi kullanıcılar birbirine dağıtır</text>
+<text x="66" y="290">Peer-to-peer updates, built into your app</text>
 <g fill="none">
 <path class="y" style="stroke:#ffc55c;animation-delay:-9.97s" pathLength="1" d="M560 168L605 167"/>
 <path class="y" style="stroke:#ffc55c;animation-delay:-9.89s" pathLength="1" d="M560 168L621 200"/>

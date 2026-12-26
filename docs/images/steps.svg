@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-label="Güncellemenin yayılması">
-<title>1: sunucu ilk gruba verir. 2: ilk grup paylaşır. 3: herkes birbirinden alır.</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-label="How an update spreads">
+<title>1: the server sends the update to the first wave. 2: the first wave shares it. 3: everyone gets it from everyone else.</title>
 <rect width="1200" height="300" rx="18" fill="#0b1c2c"/>
 <path d="M400 36V264M800 36V264" stroke="#1f3d55" stroke-width="2"/>
 <g fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M76.6 149.4L141.9 101.9" stroke="#ffc55c"/><path d="M80.0 160.0L154.0 160.0" stroke="#ffc55c"/><path d="M76.6 170.6L141.9 218.1" stroke="#ffc55c"/></g>

@@ -1,35 +1,38 @@
-# Katkıda bulunma
+# Contributing
 
-Hata bildirimi, yeni dil bağlantısı ve düzeltmeler memnuniyetle karşılanır. Büyük bir değişiklikten önce lütfen bir
-[konu açın](https://github.com/lofnyy/dalga/issues); aynı işi iki kişi yapmasın.
+Bug reports, new language bindings and fixes are welcome. Before you start on a large change, please
+[open an issue](https://github.com/lofnyy/dalga/issues) so that two people don't end up doing the same work.
 
-## Hata bildirirken
+## Reporting a bug
 
-İşletim sistemini, programın dilini, Dalga sürümünü ve `durum`'un döndürdüğü metni yazın. Güvenlik açığı
-bulduysanız ayrıntı vermeden bir konu açın; ayrıntıları özel bir güvenlik kaydında konuşalım.
+Include your operating system, your program's language, the Dalga version and the text returned by `durum` (status). If you have found
+a security vulnerability, open an issue without any details; we will discuss it in a private security advisory.
 
-## Derleme ve testler
+## Building and testing
 
-[Rust](https://rustup.rs) gerekir. Windows'ta betikler için Git Bash kullanın.
+You need [Rust](https://rustup.rs). On Windows, run the scripts in Git Bash.
 
-| Komut | Ne yapar? |
+| Command | What it does |
 |---|---|
-| `cargo test --workspace` | Birim, uçtan uca ve benzetilmiş internet testleri; gerçek bir programı kapatıp yeni sürümüyle açar |
-| `bash araclar/derle.sh ikili` | Dağıtılacak kütüphaneyi ve `dalga-yayinci`'yi `ikili` klasörüne koyar |
-| `bash deneme/programlar.sh ikili` | Python, PyInstaller, Node.js, C ve C# programlarını gerçekten güncelletir; bilgisayarda olmayan dilleri atlar |
-| Actions → *internet* | Sunucuyu ve beş kullanıcıyı ayrı makinelerde, gerçek internet üzerinden dener |
+| `cargo test --workspace` | Runs the unit, end-to-end and simulated network tests, and restarts a real program as its new version |
+| `bash araclar/derle.sh ikili` | Builds the library and `dalga-yayinci` for distribution into the `ikili` folder |
+| `bash deneme/programlar.sh ikili` | Updates real Python, PyInstaller, Node.js, C and C# programs; skips the languages that aren't installed |
+| Actions → *internet* | Tests a server and five users on separate machines over the real internet |
 
-Her gönderim Windows, Linux ve Intel işlemcili Mac'te, her sürüm ayrıca Apple işlemcili Mac'te denenir.
+Every push is tested on Windows, Linux and Intel Macs. Every release is also tested on Macs with Apple silicon.
 
-## Yazım
+## Conventions
 
-- Açıklamalar ve belgeler Türkçe, kod içindeki adlar İngilizcedir. Programcının gördüğü işlev adları Türkçedir ve özel harf
-  içermez.
-- Yeni bir işlev önce `crates/dalga/src/capi.rs` ile `entegrasyon/c/dalga.h`'ye, sonra diğer dillere eklenir.
-- Kurulum koduna (`apply.rs`) dokunan her değişiklik, kurulumu her adımda yarıda kesen testten geçmelidir.
+- Documentation and commit messages are in English. In the code, identifiers are English and comments are Turkish. Public function and
+  command names are Turkish words written without special characters.
+- Add a new function to `crates/dalga/src/capi.rs` and `entegrasyon/c/dalga.h` first, then to the other languages.
+- Every change to the installer (`apply.rs`) must pass the test that interrupts an installation at every step.
 
-## Yeni sürüm çıkarma
+## Releasing a new version
 
-`Cargo.toml` ve `entegrasyon/unity/package.json` içindeki sürümü değiştirin, `CHANGELOG.md`'ye bölümünü ekleyin, sonra
-`v<sürüm>` etiketini gönderin. Bütün denemeler geçerse GitHub Actions dosyaları hazırlayıp Releases sayfasına koyar. Bir iş
-"not acquired by Runner" diye düşerse boş makine bulunamamıştır; Actions sayfasında *Re-run failed jobs* düğmesine basın.
+1. Change the version in `Cargo.toml` and `entegrasyon/unity/package.json`, then run `cargo check` to update `Cargo.lock`.
+2. Add a section for the version to `CHANGELOG.md`. Keep each item on a single line, because the release page shows line breaks as they
+   are.
+3. Push the tag `v<version>`. If all tests pass, GitHub Actions builds the files and publishes them on the Releases page.
+
+If a job fails with "not acquired by Runner", GitHub had no free machine; choose *Re-run failed jobs* on the Actions page.

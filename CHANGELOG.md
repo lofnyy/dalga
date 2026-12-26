@@ -1,24 +1,24 @@
-# Değişiklikler
+# Changelog
 
-## 0.2.0 (25 Aralık 2026)
+## 0.2.0 (25 December 2026)
 
-Herkese açık ilk sürüm. Dalga, programınızın içine gömülen ve güncellemeleri kullanıcıların torrent gibi birbirine dağıttığı bir güncelleyicidir.
+First public release. Dalga is an updater that you embed in your own program; your users pass updates on to each other, the way a torrent works.
 
-### Öne çıkanlar
+### Highlights
 
-- **Kullanıcı hiçbir şey yüklemez.** Programın yanında tek bir kütüphane durur (Windows'ta 774 KB). Visual C++ paketi, .NET ya da ayrı bir güncelleme programı gerekmez.
-- **Hazır dil dosyaları:** Python (PyInstaller dahil), C#, Unity, Node.js, C, C++ ve Rust.
-- **Dalga dalga dağıtım:** Yeni sürümü sunucudan önce, programı en çok açık tutan ve en çok paylaşan küçük bir grup indirir; geri kalanlar birbirinden alır.
-- **SHA-256 denetimi:** Gelen her parça, Ed25519 ile imzalanmış listeyle karşılaştırılmadan diske yazılmaz.
-- **Parça parça güncelleme:** Yalnızca değişen kısımlar iner.
-- **Hattı tıkamayan yükleme:** Kullanıcının bağlantısı dolmaya başlayınca yükleme yavaşlar.
-- **Yarıda kalmayan kurulum:** Elektrik kesilse bile program ya eski ya yeni sürümüyle açılır. Elle değiştirilmiş dosyalar silinmez, saklanır.
-- **Kullanıcıya saygı:** Paylaşım bilgisi gösterilmeden yükleme başlamaz; paylaşım istenince kapanır.
-- **`dalga-yayinci`:** Anahtar üretme, sürüm yayınlama ve sunucu tek uygulamada.
+- **Nothing for your users to install.** One small library ships with your program (774 KB on Windows). No Visual C++ package, .NET or separate updater program is needed.
+- **Ready-to-use language files** for Python (including PyInstaller), C#, Unity, Node.js, C, C++ and Rust.
+- **Updates spread in waves.** The users who keep the program open the longest and share the most download a new version from your server; everyone else gets it from other users.
+- **SHA-256 verification.** Every chunk is checked against a manifest signed with Ed25519 before it is written to disk.
+- **Only changes are downloaded,** even inside large files.
+- **Uploads that don't clog the connection.** They slow down as soon as the user's connection starts to fill up.
+- **Safe installs.** Even after a power cut, the program starts as either the old version or the new one. Files changed by hand are kept, not lost.
+- **Respect for users.** Nothing is uploaded before the sharing notice, and sharing can be turned off at any time.
+- **One tool for developers.** `dalga-yayinci` creates your key, publishes versions and runs the server.
 
-### Bilinen sınırlar
+### Known limitations
 
-- Unity yalnızca Windows'ta, elle denendi. Electron için dosya hazır ama henüz denenmedi. macOS'ta `.app` paketleri denenmedi. Mobil ve konsol desteklenmez.
-- Aktarma sunucusu yoktur: iki kullanıcı da mobil internetteyse birbirine bağlanamaz, başkalarından ya da sunucudan indirir.
-- Dosyaların dijital imzası yoktur. Windows'ta bazı virüs programları kurulumda kullanılan `rundll32.exe`'yi şüpheli bulabilir; macOS, indirilen `dalga-yayinci`'yi ilk açışta engelleyebilir (`xattr -d com.apple.quarantine dalga-yayinci` ile açılır).
-- 1.0'a kadar işlev adları ve ağ protokolü değişebilir.
+- Unity has been tested by hand, on Windows only. The Electron file is ready but untested. On macOS, `.app` bundles are untested. Mobile and console platforms are not supported.
+- There is no relay server. Two users who are both on mobile networks can't connect to each other; they download from other users or from the server.
+- The files are not code-signed. On Windows, some antivirus programs may flag `rundll32.exe`, which is used during installation. macOS may block the downloaded `dalga-yayinci` when you first open it; `xattr -d com.apple.quarantine dalga-yayinci` unblocks it.
+- Until version 1.0, function names and the network protocol may change.

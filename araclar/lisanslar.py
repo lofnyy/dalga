@@ -29,8 +29,8 @@ for p in sorted((paketler[k] for k in icinde - bizim), key=lambda p: p["name"]):
     for f in d: metinler.setdefault(f.read_text("utf-8", "replace").replace("\r\n", "\n").strip(), []).append(ad)
 
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
-print("Dalga'nın dağıtılan dosyalarının içine aşağıdaki açık kaynak kütüphaneler derlenmiştir.\n"
-      "Ayrıca Rust standart kitaplığı kullanılır (MIT ya da Apache-2.0): https://www.rust-lang.org/policies/licenses\n")
-for p in eksik: print(f'{p["name"]} {p["version"]}: {p["license"]}, {p["repository"]} (paketinde ayrı bir lisans dosyası yok)')
+print("The following open-source libraries are compiled into the files that Dalga distributes.\n"
+      "They also contain the Rust standard library (MIT or Apache-2.0): https://www.rust-lang.org/policies/licenses\n")
+for p in eksik: print(f'{p["name"]} {p["version"]}: {p["license"]}, {p["repository"]} (its package has no separate license file)')
 for metin, adlar in sorted(metinler.items(), key=lambda m: m[1]):
     print("\n" + "=" * 100 + "\n" + "\n".join(dict.fromkeys(adlar)) + "\n" + "-" * 100 + "\n" + metin)

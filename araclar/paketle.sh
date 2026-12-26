@@ -14,22 +14,22 @@ cp "$kaynak"/ikili-macOS/{libdalga.dylib,dalga-yayinci} "$p/macos/"
 chmod +x "$p"/{linux-x64,macos}/dalga-yayinci
 cp -r "$kok"/entegrasyon/{python,csharp,node,c} "$kok/LICENSE" "$p/"
 python3 "$kok/araclar/lisanslar.py" > "$p/LISANSLAR.txt"
-cat > "$p/OKUBENI.txt" <<M
+cat > "$p/README.txt" <<M
 Dalga $surum
 https://github.com/lofnyy/dalga
 
-Programınızın yanına koyacağınız kütüphane:
+The library that goes next to your program:
   windows-x64/dalga.dll      linux-x64/libdalga.so      macos/libdalga.dylib
 
-Projenize ekleyeceğiniz dosya:
+The file to add to your project:
   python/dalga.py      csharp/Dalga.cs      node/dalga.js      c/dalga.h (Visual C++: windows-x64/dalga.dll.lib)
 
-Yalnızca sizde duracak uygulama (kullanıcılara vermeyin): dalga-yayinci
-  dalga-yayinci anahtar
-  dalga-yayinci yayinla <klasör> --uygulama <ad> --surum <sürüm>
-  dalga-yayinci sunucu
+The tool that stays with you (never give it to your users): dalga-yayinci
+  dalga-yayinci anahtar                                               creates your signing key
+  dalga-yayinci yayinla <folder> --uygulama <app> --surum <version>   publishes a version
+  dalga-yayinci sunucu                                                runs the update server
 
-Adım adım anlatım: https://github.com/lofnyy/dalga#hızlı-başlangıç
+Step-by-step guide: https://github.com/lofnyy/dalga#quick-start
 M
 (cd "$is" && zip -qr "$cikti/dalga-$surum.zip" "dalga-$surum")
 cp "$p"/{windows-x64/dalga.dll,linux-x64/libdalga.so,macos/libdalga.dylib,LISANSLAR.txt} "$is/unity/"
@@ -41,13 +41,13 @@ awk -v s="## $surum" 'index($0, "## ") == 1 { yaz = index($0, s) == 1; next } ya
 [ -s "$notlar" ] || { echo "HATA: CHANGELOG.md içinde $surum bölümü yok"; exit 1; }
 cat >> "$notlar" <<M
 
-### Hangi dosyayı indirmeliyim?
+### Which file do I need?
 
-| Dosya | İçinde ne var? |
+| File | Contents |
 |---|---|
-| \`dalga-$surum.zip\` | Her şey: Windows, Linux ve macOS kütüphaneleri, Python, C#, Node.js ve C dosyaları, \`dalga-yayinci\` |
-| \`dalga-unity-$surum.tgz\` | Unity paketi. Yayınlamak için zip'teki \`dalga-yayinci\` de gerekir. |
-| \`SHA256SUMS.txt\` | İndirdiğiniz dosyaları doğrulamak için |
+| \`dalga-$surum.zip\` | Everything: the libraries for Windows, Linux and macOS, the Python, C#, Node.js and C files, and \`dalga-yayinci\` |
+| \`dalga-unity-$surum.tgz\` | The Unity package. To publish your game, you also need \`dalga-yayinci\` from the zip file. |
+| \`SHA256SUMS.txt\` | Checksums for verifying your download |
 
-Başlamak için: [Hızlı başlangıç](https://github.com/lofnyy/dalga#hızlı-başlangıç) · [Dil rehberleri](https://github.com/lofnyy/dalga/blob/v$surum/docs/entegrasyon.md) · [Yayınlama ve sunucu](https://github.com/lofnyy/dalga/blob/v$surum/docs/yayinlama.md)
+Get started: [Quick start](https://github.com/lofnyy/dalga/blob/v$surum/README.md#quick-start) · [Integration guide](https://github.com/lofnyy/dalga/blob/v$surum/docs/integration.md) · [Publishing and hosting](https://github.com/lofnyy/dalga/blob/v$surum/docs/publishing.md)
 M

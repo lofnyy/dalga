@@ -1,158 +1,152 @@
 <p align="center">
-  <img src="docs/gorsel/afis.svg" alt="Dalga: güncellemeyi kullanıcılar birbirine dağıtır" width="100%">
+  <img src="docs/images/banner.svg" alt="Dalga: peer-to-peer updates, built into your app" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/lofnyy/dalga/releases/latest"><img alt="Son sürüm" src="https://img.shields.io/github/v/release/lofnyy/dalga?label=s%C3%BCr%C3%BCm&color=2b8f8d"></a>
-  <a href="https://github.com/lofnyy/dalga/actions/workflows/test.yml"><img alt="Testler" src="https://img.shields.io/github/actions/workflow/status/lofnyy/dalga/test.yml?branch=main&event=push&label=testler"></a>
-  <img alt="Windows, Linux ve macOS" src="https://img.shields.io/badge/Windows_%7C_Linux_%7C_macOS-1f3d55">
-  <a href="LICENSE"><img alt="Lisans: MIT" src="https://img.shields.io/badge/lisans-MIT-1f3d55"></a>
+  <a href="https://github.com/lofnyy/dalga/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/lofnyy/dalga?label=release&color=2b8f8d"></a>
+  <a href="https://github.com/lofnyy/dalga/actions/workflows/test.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/lofnyy/dalga/test.yml?branch=main&event=push&label=tests"></a>
+  <img alt="Windows, Linux and macOS" src="https://img.shields.io/badge/Windows_%7C_Linux_%7C_macOS-1f3d55">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1f3d55"></a>
 </p>
 
 <p align="center">
-  <a href="#hızlı-başlangıç">Hızlı başlangıç</a> ·
-  <a href="docs/entegrasyon.md">Dil rehberleri</a> ·
-  <a href="docs/yayinlama.md">Yayınlama ve sunucu</a> ·
-  <a href="docs/nasil-calisir.md">Nasıl çalışır?</a> ·
-  <a href="https://github.com/lofnyy/dalga/releases/latest">İndir</a>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/integration.md">Integration guide</a> ·
+  <a href="docs/publishing.md">Publishing and hosting</a> ·
+  <a href="docs/how-it-works.md">How it works</a> ·
+  <a href="https://github.com/lofnyy/dalga/releases/latest">Download</a>
 </p>
 
-Dalga, programınızın **içine gömülen** bir güncelleyicidir. Yeni sürümü sunucunuzdan yalnızca küçük bir grup indirir; geri kalan
-herkes torrent gibi birbirinden alır.
+Dalga is an updater that you **embed in your own program**. Only a small first wave of users downloads a new version from your
+server; everyone else gets it from other users, the way a torrent works. (*Dalga* is Turkish for *wave*.)
 
-- **Kullanıcı hiçbir şey yüklemez.** Programınızın yanında tek bir dosya durur; Windows'ta 774 KB'lik `dalga.dll`.
-- **Her dilde çalışır.** Python, C#, Unity, Node.js, C, C++ ve Rust için hazırdır; C işlevi çağırabilen diğer diller de kullanabilir.
-- **Gelen her parça denetlenir.** SHA-256'sı imzalı listedekiyle tutmayan veri diske yazılmaz.
-- **Yalnızca değişen kısım iner.** Büyük bir dosyanın küçük bir yeri değiştiyse dosyanın tamamı indirilmez.
-- **Fark edilmez.** Boştayken işlemciyi kullanmaz, belleğe 2 MB ekler ve programın açılışını 20 milisaniye uzatır (Windows'ta ölçüldü).
-- **İnterneti tıkamaz.** Kullanıcının hattı dolmaya başlayınca yükleme kendiliğinden yavaşlar.
-- **Yarım kalan kurulum programı bozmaz.** Elektrik kesilse bile program ya eski ya yeni sürümüyle açılır.
+- **Nothing for your users to install.** One small library ships with your program: on Windows, a 774 KB `dalga.dll`.
+- **Works with your language.** Ready-to-use files for Python, C#, Unity, Node.js, C, C++ and Rust. Any other language that can call
+  C functions works too.
+- **Every chunk is verified.** Data that doesn't match the SHA-256 in your signed manifest is never written to disk.
+- **Only changes are downloaded.** A small change in a large file doesn't mean downloading the whole file again.
+- **Light.** No CPU use while idle, 2 MB of extra memory and 20 ms of extra start-up time (measured on Windows).
+- **Easy on the connection.** Uploads slow down by themselves as soon as the user's connection starts to fill up.
+- **Safe installs.** Even after a power cut, your program starts as either the old version or the new one, never a mix of both.
 
-## Hızlı başlangıç
+## Quick start
 
-**1. İndirin.** [Releases](https://github.com/lofnyy/dalga/releases/latest) sayfasından `dalga-<sürüm>.zip` dosyasını alın;
-kütüphane, dil dosyaları ve `dalga-yayinci` uygulaması içindedir. Uygulama yalnızca sizde durur, kullanıcılarınıza vermezsiniz.
+> [!NOTE]
+> Function and command names are Turkish. The comments below explain them, and the guides list them all:
+> [functions](docs/integration.md#functions), [commands](docs/publishing.md#commands).
 
-**2. Anahtarınızı üretin** (bir kez):
+**1. Download Dalga.** Get `dalga-<version>.zip` from [Releases](https://github.com/lofnyy/dalga/releases/latest). It contains the
+library, the language files and `dalga-yayinci`, the command-line tool for publishing. The tool is only for you; your users never
+need it.
+
+**2. Create your signing key.** You do this once:
 
 ```
 dalga-yayinci anahtar
 ```
 
-Ekrana yazdığı açık anahtarı programınızın koduna koyacaksınız. `dalga.secret` dosyası güncellemelerinizi imzalar: yedekleyin ve
-kimseye vermeyin.
+It prints a public key, which goes into your program's code, and writes `dalga.secret`, the file that signs your updates. Back up
+`dalga.secret` and never share it.
 
-**3. Programınıza ekleyin.** `dalga.dll` ile dilinizin dosyasını programınızın yanına koyup programın başında çağırın. Python'da:
+**3. Add Dalga to your program.** Put `dalga.dll` and the file for your language next to your program, and start Dalga before
+anything else. In Python:
 
 ```python
 import dalga
 
-dalga.baslat(
-    "programim",                    # uygulamanızın adı
-    "https://guncelle.ornek.com",   # güncelleme sunucunuz
-    "ACIK_ANAHTAR",                 # 2. adımda yazan anahtar
+dalga.baslat(                        # start the updater
+    "my-app",                        # your app's name
+    "https://updates.example.com",   # your update server
+    "PUBLIC_KEY",                    # the key from step 2
 )
-metin = dalga.bildirim()
-if metin:
-    goster(metin)                   # paylaşım bilgisini gösterin
+if dalga.bildirim():                 # returns a text once per installation
+    show(SHARING_NOTICE)             # tell the user that updates are shared
 ```
 
-Güncelleme arkada iner ve program kapanınca kurulur. "Şimdi güncelle" düğmesi koymak isterseniz `dalga.yeniden_baslat()` çağırır.
+Updates download in the background and are installed when the program closes. For an *Update now* button, call
+`dalga.yeniden_baslat()` (restart). The guide has a ready-made [sharing notice](docs/integration.md#sharing-notice).
 
-**4. Yayınlayın.** Kullanıcıya vereceğiniz klasörü gösterin; yeni sürümde yalnızca numarayı değiştirin:
+**4. Publish a version.** Point the tool at the folder you give to your users. For the next version, only the number changes:
 
 ```
-dalga-yayinci yayinla ./Derleme --uygulama programim --surum 1.0.0
+dalga-yayinci yayinla ./build --uygulama my-app --surum 1.0.0
 ```
 
-**5. Sunucuyu açın.** Oluşan `data` klasörünün yanında çalıştırın:
+**5. Start the server** next to the `data` folder that step 4 created:
 
 ```
 dalga-yayinci sunucu
 ```
 
-Sunucunuz olmadan da [kendi bilgisayarınızda deneyebilirsiniz](docs/yayinlama.md#önce-kendi-bilgisayarınızda-deneyin).
+No server yet? [Try everything on your own computer](docs/publishing.md#try-it-on-your-own-computer) first.
 
-## Diller
+## Languages
 
-| | Eklenecek dosya | Rehber |
+| | File to add | Guide |
 |---|---|---|
-| **Python** (PyInstaller dahil) | `python/dalga.py` | [Python](docs/entegrasyon.md#python) |
-| **C#** (.NET 5+, .NET Framework 4.5+) | `csharp/Dalga.cs` | [C#](docs/entegrasyon.md#c) |
-| **Unity** 2021.3+ (Mono, IL2CPP) | `dalga-unity-<sürüm>.tgz` | [Unity](docs/entegrasyon.md#unity) |
-| **Node.js**, Electron | `node/dalga.js` | [Node.js](docs/entegrasyon.md#nodejs-ve-electron) |
-| **C, C++** | `c/dalga.h` | [C/C++](docs/entegrasyon.md#c-ve-c) |
-| **Rust** | `dalga` crate'i | [Rust](docs/entegrasyon.md#rust) |
+| **Python** 3.10+, PyInstaller | `python/dalga.py` | [Python](docs/integration.md#python) |
+| **C#** (.NET 5+, .NET Framework 4.5+) | `csharp/Dalga.cs` | [C#](docs/integration.md#c) |
+| **Unity** 2021.3+ (Mono, IL2CPP) | `dalga-unity-<version>.tgz` | [Unity](docs/integration.md#unity) |
+| **Node.js**, Electron | `node/dalga.js` | [Node.js](docs/integration.md#nodejs-and-electron) |
+| **C, C++** | `c/dalga.h` | [C and C++](docs/integration.md#c-and-c) |
+| **Rust** | the `dalga` crate | [Rust](docs/integration.md#rust) |
 
-## Nasıl çalışır?
+## How it works
 
-<img src="docs/gorsel/adimlar.svg" alt="1: sunucu ilk gruba verir. 2: ilk grup paylaşır. 3: herkes birbirinden alır." width="100%">
+<img src="docs/images/steps.svg" alt="1: the server sends the update to the first wave. 2: the first wave shares it. 3: everyone gets it from everyone else." width="100%">
 
-1. Yeni sürümü önce, **programı en çok açık tutan ve en çok paylaşan** küçük bir grup sunucudan indirir.
-2. Bu grup parçaları diğer kullanıcılara verir.
-3. Herkes elindeki parçaları birbirinden tamamlar. Kullanıcılardan indiremeyen olursa sunucu ona da açılır.
+1. A small first wave downloads the new version from the server: the users who **keep the program open the longest and share the most**.
+2. The first wave passes the chunks on to other users.
+3. Everyone completes the update from everyone else. The server steps in for anyone who can't download from other users.
 
-Parçalama, bağlantı kurma, güven ve kurulumun ayrıntıları: [Nasıl çalışır?](docs/nasil-calisir.md)
+[How it works](docs/how-it-works.md) covers chunking, connections, trust and installation in detail.
 
-## Paylaşım ve gizlilik
+## Sharing and privacy
 
-Paylaşım açık gelir ve kullanıcının internetini kullanır; IP adresi, bağlandığı kullanıcılarca görülebilir. Bu yüzden programınız
-paylaşım bilgisini `bildirim` ile almadan kimseye dosya gönderilmez. Kullanıcı paylaşımı istediği an kapatabilir, güncellemeleri
-yine alır. Ad, e-posta ya da kullanım bilgisi toplanmaz; [nerede ne tutulduğu](docs/nasil-calisir.md#gizlilik) belgede yazar.
+Sharing is on by default. It uses the user's internet connection, and users who connect to each other can see each other's IP
+address. Dalga therefore sends nothing to anyone until your program has fetched the sharing notice with `bildirim`. Users can turn
+sharing off at any time and still receive updates. Dalga doesn't collect names, e-mail addresses or usage data; the guide lists
+[what is stored where](docs/how-it-works.md#privacy).
 
-## Denendiği yerler
+## Tested on
 
-| | Windows | Linux | macOS (Apple) | macOS (Intel) |
+| | Windows | Linux | macOS (Apple silicon) | macOS (Intel) |
 |---|:---:|:---:|:---:|:---:|
 | Python, PyInstaller, Node.js, C, C# | ✅ | ✅ | ✅ | ✅ |
 | Rust | ✅ | ✅ | ✅ | ✅ |
 | Unity 6 (IL2CPP) | ✅ | | | |
 | Electron | | | | |
 
-İlk iki satırı GitHub Actions her değişiklikte (Apple işlemcili Mac'te her sürümde) dener: gerçek programlar açılır, güncellenir ve yeni
-sürümleriyle geri gelir. Unity elle denendi. Boş olanlar için kod hazır ama henüz denenmedi.
+GitHub Actions tests the first two rows on every change, and on Apple silicon for every release: real programs start, update
+themselves and come back as the new version. Unity was tested by hand. An empty cell means that the code is there but hasn't been
+tested yet.
 
-**Gerçek internette:** GitHub'ın birbirinden ayrı beş makinesinde (3 Linux, Windows, Mac) 40 MB'lik bir güncelleme 11 saniyede herkese
-ulaştı. Sunucu dosyayı yalnızca bir kez gönderdi, kalan dört kopyayı kullanıcılar birbirine verdi. Ev bağlantılarında süre, kullanıcıların
-yükleme hızına bağlıdır.
+**Over the real internet:** five separate GitHub machines (three Linux, one Windows, one Mac) received a 40 MB update in 11 seconds.
+The server sent the file only once; the other four copies went from user to user. On home connections, the time depends on the
+users' upload speed.
 
-## Sınırlar
+## Limitations
 
-- Desteklenen sistemler: 64 bit Windows 10 ve sonrası, glibc 2.28 ve sonrasını kullanan 64 bit Linux (Ubuntu 20.04, Debian 10...), Apple ve
-  Intel işlemcili Mac. Mobil ve konsol desteklenmez.
-- Kütüphane Linux'ta HTTPS'i de kendi içinde taşıdığı için 2,9 MB, macOS'ta iki işlemci türünü birden içerdiği için 2,3 MB'tır.
-- macOS'ta `.app` paketi içindeki programlar denenmedi. İmzalı bir paketin imzası, içindeki dosyalar değişince bozulur.
-- Program klasörü yazılabilir olmalıdır. `Program Files` uygun değildir, `%LOCALAPPDATA%\Programs` uygundur.
-- Aktarma sunucusu yoktur. İki kullanıcı da mobil internetteyse birbirine bağlanamaz; başkalarından ya da sunucudan indirir.
-- Kullanıcılar arasındaki veri imzalıdır ama şifreli değildir.
-- Windows'ta kurulumu, kütüphanenin bir kopyası `rundll32.exe` ile yapar. Bazı virüs programları bunu şüpheli bulabilir.
-- Dağıtılan dosyaların dijital imzası (Authenticode, Apple notarization) yoktur.
+- Supported systems are Windows 10 and later (x64), Linux with glibc 2.28 or later (x64; for example Ubuntu 20.04 or Debian 10) and
+  macOS (Apple silicon and Intel). Mobile and console platforms are not supported.
+- The library is larger on Linux (2.9 MB, because it brings its own HTTPS) and on macOS (2.3 MB, because it contains code for both
+  processor types).
+- On macOS, programs inside `.app` bundles haven't been tested. Changing files inside a signed bundle breaks its signature.
+- The program's folder must be writable. `Program Files` is not suitable; `%LOCALAPPDATA%\Programs` is.
+- There is no relay server. If two users can't reach each other, for example because both are on mobile networks, they download from
+  other users or from the server instead.
+- Data sent between users is signed but not encrypted.
+- On Windows, a copy of the library installs the update through `rundll32.exe`. Some antivirus programs may flag this as suspicious.
+- The released files are not code-signed (Authenticode) or notarized by Apple.
+- Until version 1.0, function names and the network protocol may change.
 
-## Katkı
+## Contributing
 
-Hata bildirimi ve katkılar için [CONTRIBUTING.md](CONTRIBUTING.md), değişiklikler için [CHANGELOG.md](CHANGELOG.md).
+Bug reports and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
-## Lisans
+## License
 
 [MIT](LICENSE) © lofnyy
 
-Kütüphanenin içindeki açık kaynak bileşenlerin lisansları, indirdiğiniz paketteki `LISANSLAR.txt` dosyasındadır. Programınızı dağıtırken bu
-metinleri de verin.
-
-<details>
-<summary><b>English</b></summary>
-
-<br>
-
-**Dalga** ("wave") is an updater you embed in your own program. A new version is downloaded from your server only by a small group of
-users: the ones who keep the program open the longest and share the most. Everyone else gets it from each other, like a torrent.
-
-- Nothing for your users to install: one small library next to your program (774 KB on Windows).
-- Works with Python, C#, Unity, Node.js, C, C++ and Rust, and with any language that can call C functions.
-- Every chunk is checked against the SHA-256 in a signed manifest before it is written to disk.
-- Installs are atomic: after a power cut the program starts as either the old or the new version.
-
-The `dalga-yayinci` command line tool (keys, publishing, server) stays with you, the developer. Documentation and function names are in
-Turkish; the C header [`dalga.h`](entegrasyon/c/dalga.h) lists every function.
-
-</details>
+The licenses of the open-source components inside the library are in `LISANSLAR.txt` in the download. Include that file when you
+distribute your program.
